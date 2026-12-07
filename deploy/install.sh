@@ -21,10 +21,26 @@ if [ ! -d .venv ]; then
 fi
 # shellcheck disable=SC1091
 . .venv/bin/activate
-pip install --upgrade pip -q -i https://mirrors.ustc.edu.cn/pypi/simple
+
+# 镜像顺序：实测 ustc 会偶发返回空索引（"from versions: none"），故逐个回退。
+# 注意：服务器上可能残留 pip 全局 index-url（如阿里云镜像），-i 会覆盖它。
+MIRRORS="https://mirrors.ustc.edu.cn/pypi/simple https://pypi.tuna.tsinghua.edu.cn/simple https://pypi.org/simple"
+pip_try() {
+  local m
+  for m in $MIRRORS; do
+    if pip install -q -i "$m" "$@"; then
+      echo "    (来源 $m)"
+      return 0
+    fi
+    echo "    (来源 $m 失败，换下一个)"
+  done
+  echo "    ! 所有镜像均失败" >&2
+  return 1
+}
 
 echo "==> [3/5] 安装 Python 依赖"
-pip install -q -r "service/requirements.txt" -i https://mirrors.ustc.edu.cn/pypi/simple
+pip_try --upgrade pip
+pip_try -r "service/requirements.txt"
 
 echo "==> [4/5] 建运行目录"
 mkdir -p data/products/service-data data/products/service-work data/products/grader-out
