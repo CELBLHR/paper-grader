@@ -7,6 +7,39 @@
 
 ---
 
+## 从仓库部署（推荐）
+
+代码在 **https://github.com/CELBLHR/paper-grader**（公开仓库，服务器上不需要任何凭据）。
+
+```bash
+sudo apt-get update -y && sudo apt-get install -y git
+sudo mkdir -p /opt && cd /opt
+sudo git clone https://github.com/CELBLHR/paper-grader.git paper_grading
+cd /opt/paper_grading
+sudo bash deploy/install.sh
+```
+
+**更新版本**（不动数据）：
+
+```bash
+cd /opt/paper_grading
+sudo git pull
+sudo systemctl restart grader
+```
+
+> 数据在 `data/`（`git pull` 不会碰它），已被 `.gitignore` 挡住。
+> 想改代码后自己推：`git push`（需要写权限）；只部署就用上面的 HTTPS 克隆。
+
+如果服务器无法直连 GitHub（国内常见），用任一种兜底：
+
+```bash
+# ① 走 SSH（服务器上放部署密钥）
+git clone ssh://git@github.com/CELBLHR/paper-grader.git
+# ② 本机打包上传（deploy/pack.py 生成 tar.gz，再 scp 上去解压）
+```
+
+---
+
 ## 0. 服务器要求
 
 | 项 | 值 |
