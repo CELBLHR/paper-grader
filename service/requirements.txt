@@ -5,7 +5,8 @@ jinja2>=3.1
 python-multipart>=0.0.9
 itsdangerous>=2.1       # 登录会话签名
 markdown>=3.5           # 报告 Markdown → HTML
-requests>=2.31          # 仅测试用
+requests>=2.31          # 仅测试用（deploy/smoke.py）
+httpx>=0.27             # 仅测试用（FastAPI TestClient 依赖，缺了 test_m1/test_api 跑不起来）
 
 # 判分链路直接依赖
 pymupdf>=1.24
