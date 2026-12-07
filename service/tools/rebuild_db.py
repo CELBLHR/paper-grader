@@ -11,9 +11,11 @@ agent 归档（`grader-out/agent/runs/<队号>/<run_id>/`）里有 `report.md` �
 用法：
     python tools/rebuild_db.py --dry-run     # 先看会重建什么
     python tools/rebuild_db.py
+    python tools/rebuild_db.py --fix-schools # 补齐已有批次的学校/批次名（不新建）
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,6 +27,34 @@ KIND_TO_STATUS = {
     pipeline.K_OK: "done",
     pipeline.K_MATERIAL: "invalid",
 }
+
+
+def split_team_dir(dirname: str):
+    """把安装包里的队目录名拆成 (队号, 学校)。
+
+    `E010齐齐哈尔工程学院` → ("E010", "齐齐哈尔工程学院")
+    """
+    m = re.match(r"^([A-Za-z]\d{2,4})[\s\-_·]*(.*)$", (dirname or "").strip())
+    if m:
+        return m.group(1), (m.group(2) or "").strip()
+    return "", (dirname or "").strip()
+
+
+def group_and_school_from_paper(paper: str):
+    """从 summary.json 的论文路径反推 (组别, 学校)。
+
+    路径形如 `.../batches/<批次>/papers/<组别>/<队号+学校>/技术报告.docx`。
+    identify.json 被清理后，这是唯一还能拿到学校的地方——报告正文里没有校名。
+    """
+    parts = Path(str(paper or "")).parts
+    if "papers" not in parts:
+        return "", ""
+    rest = parts[parts.index("papers") + 1:]
+    if len(rest) < 2:
+        return "", ""
+    group = rest[0]
+    _, school = split_team_dir(rest[1])
+    return group, school
 
 
 def find_runs():
@@ -62,15 +92,63 @@ def batch_meta(bid: str):
     return d, scan, name
 
 
+def fix_schools(conn, runs):
+    """给已存在的批次补「学校名」与「批次名」——只填空，不覆盖已有值。
+
+    典型场景：`app.cli delete` 把批次删了、`batches/<批次>` 目录也删了，
+    重建后 teams.school 为空、batches.name 掉成批次号。学校只能从
+    summary.json 的论文路径里找回（报告正文不含校名）。
+    """
+    per_batch_group = {}
+    fixed_teams = fixed_batches = 0
+
+    for (bid, code), r in sorted(runs.items()):
+        group, school = group_and_school_from_paper(r["summary"].get("paper"))
+        if group:
+            per_batch_group.setdefault(bid, set()).add(group)
+        row = conn.execute("SELECT school FROM teams WHERE batch_id=? AND code=?",
+                           (bid, code)).fetchone()
+        if row is None:
+            continue
+        if not (row["school"] or "").strip() and school:
+            conn.execute("UPDATE teams SET school=?, updated_at=? WHERE batch_id=? AND code=?",
+                         (school, repo.now(), bid, code))
+            fixed_teams += 1
+
+    for bid, groups in per_batch_group.items():
+        b = conn.execute("SELECT name FROM batches WHERE id=?", (bid,)).fetchone()
+        if not b or (b["name"] or "") not in ("", bid):
+            continue        # 名字已被人改过，别覆盖
+        g = "、".join(sorted(groups))
+        conn.execute("UPDATE batches SET name=?, notes=?, updated_at=? WHERE id=?",
+                     (f"{g}（重建）",
+                      f"台账重建自磁盘；原批次名与识别表已被清理（组别取自论文路径：{g}）",
+                      repo.now(), bid))
+        fixed_batches += 1
+
+    print(f"补齐学校 {fixed_teams} 队，重命名批次 {fixed_batches} 个")
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--only", default="", help="只重建某个批次号")
     ap.add_argument("--all", action="store_true",
                     help="连「只有识别结果、没有成绩」的批次也重建（默认只重建有成绩的）")
+    ap.add_argument("--fix-schools", action="store_true",
+                    help="只给已有批次补齐学校名/批次名（不新建批次）")
     a = ap.parse_args(argv)
 
     runs = find_runs()
+
+    if a.fix_schools:
+        conn = db.connect(pipeline.paths.SERVICE_DATA / "grader.db")
+        try:
+            return fix_schools(conn, runs)
+        finally:
+            conn.close()
+
     by_batch = {}
     for (bid, code), r in runs.items():
         if a.only and bid != a.only:
@@ -131,6 +209,9 @@ def main(argv):
                          if it.get("chosen") else None)
                 src = str(local) if (local and local.exists()) else None
                 run = teams.get(code)
+                if not school and run:
+                    # identify.json 已被清理：从当时的论文路径里取校名
+                    _, school = group_and_school_from_paper(run["summary"].get("paper"))
                 if run and not src:
                     # 抽取目录没了，但 summary 里记了当时论文的落盘路径
                     p = Path(str(run["summary"].get("paper") or ""))
