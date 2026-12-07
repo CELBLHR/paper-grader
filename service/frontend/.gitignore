@@ -1,4 +1,7 @@
 node_modules/
-dist/
 *.log
 .DS_Store
+
+# 注意：dist/ **特意提交**（服务端不需要 node 就能跑）。
+# 如果本地要临时忽略构建产物，请用 `git update-index --skip-worktree`，
+# 不要在这里加 dist/ —— 否则部署机 clone 下来没有前端。
