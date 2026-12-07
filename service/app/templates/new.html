@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}新建批次{% endblock %}
+{% block content %}
+<h1>新建批次</h1>
+<p class="hint">
+  上传主办方给的安装包（zip）与<span class="strong">队号名单</span>。
+  系统只读包内目录、<span class="strong">不解压全量</span>，识别完先给你看一份报告，确认后才落盘批改。
+</p>
+
+<form class="card" method="post" action="/batches" enctype="multipart/form-data">
+  <label>
+    <span>安装包（.zip，单次上限 {{ max_mb // 1024 }} GB）<b class="req">*</b></span>
+    <input type="file" name="zip_file" accept=".zip" required>
+    <small>演示机上建议按组打包（每组约 1 GB）。超过上限会被直接拒绝，不会白传。</small>
+  </label>
+
+  <label>
+    <span>队号名单（.csv / .xlsx）<b class="req">*</b></span>
+    <input type="file" name="roster_file" accept=".csv,.xlsx,.xlsm">
+    <small>至少含「队号」列，建议加「学校」「组别」。没有名单就无法发现漏队，这一项不能省。</small>
+  </label>
+
+  <div class="row">
+    <label class="grow">
+      <span>批次名称</span>
+      <input type="text" name="name" placeholder="例如：第三批 · 线上答辩3组">
+    </label>
+    <label class="grow">
+      <span>赛事</span>
+      <input type="text" name="event" placeholder="逆向工程与创新设计">
+    </label>
+    <label class="grow">
+      <span>赛道</span>
+      <input type="text" name="track" placeholder="国际赛道">
+    </label>
+  </div>
+
+  <div class="foot">
+    <button class="btn primary" type="submit">上传并识别</button>
+    <span class="hint">识别只读中央目录，几秒完成；大包请用命令行 <code>ingest</code> 指定服务器路径。</span>
+  </div>
+</form>
+{% endblock %}

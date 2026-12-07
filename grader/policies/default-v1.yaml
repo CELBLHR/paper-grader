@@ -1,0 +1,55 @@
+# 通用判分框架（policy）
+# 与 track 无关：同一届赛事的所有赛道必须共用同一个 policy，否则跨赛道不可比。
+# 不同赛事可以整份替换。
+schema_version: 1
+id: default-v1
+name: 通用判分框架
+immutable: true
+created_at: "2026-11-25"
+
+# 判分顺序：先定档，再档内加减。顺序固化，不靠提示词"叮嘱"。
+judging_order:
+  - 先判断"是否有可复核的定量证据 + 方法是否规范 + 是否匹配产品尺度"，据此定应属档次。
+  - 再按证据缺项的 kind 处理：core 缺 → 适度降档；secondary 缺 → 档内扣减，不整档下调。
+  - 不得先给分再倒推档位（硬校验会按档位区间拒绝越界分数）。
+
+# 核心证据 vs 次要证据
+core_vs_secondary:
+  core: 核心证据缺失 → 应降档（如 优→良）。
+  secondary: 次要证据缺失 → 计入"主要扣分点"，不轻易整档下调。
+  rule: |
+    具体某项证据属于 core 还是 secondary，由 rubric.evidence[*].kind 指定，
+    不在此处重复列举，避免两处打架。
+
+# 数值口径：这是分数漂移的最大来源，必须显式区分三类数值
+scale_rule: |
+  细则中的数值分三类，处理方式不同：
+  1. threshold（硬门槛，可数）：如"正文≥4000字""至少1篇英文文献" → 由 checks 程序核验，可自动判定。
+  2. reference（示例参考）：如"误差≤0.05mm""减重≥15%" → 按产品尺度与工况判断，不得硬卡。
+     例：大型坝体整体误差 1mm 级已属高精，不应按微型零件的 0.05mm 判定。
+  3. behavior（行为描述）：如"附扫描过程照片""有偏差色谱图" → 走 evidence 视觉核验。
+  严禁把 reference 当 threshold 使用。
+
+# 反幻觉与可追溯
+no_fabrication:
+  - 核心依据必须引用真实的章节号 / 图号 / 表号 / 数据值。
+  - 找不到证据时写"证据不足"或"报告未体现"，不得虚构。
+  - 不得引用原文中不存在的图表；引用真实性由 citation_check 后置校验。
+
+# 输出契约
+output_contract:
+  band_before_score: true          # 必须先给档位，再给分数
+  score_must_fit_band: true        # 分数必须落在所报档位的区间内
+  evidence_max_chars: 50           # 每项依据/扣分点/建议各不超过 50 字
+  group_sum_rule: 一级指标 = 其下属二级指标之和
+  total_rule: 总分 = 各一级指标之和，且 ≤ rubric.total
+
+# 失败处理的默认策略（可被批次参数覆盖）
+on_verify_fail:
+  regenerate_with_error: true      # 把校验错误回灌给模型重新生成
+  max_retries: 2
+  then: fail                       # 两次仍不过 → 标 failed，等人处理，不带着错分往下走
+on_citation_miss:
+  regenerate_with_error: true
+  max_retries: 1
+  then: fail

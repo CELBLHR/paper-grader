@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ t.code }} · 评分报告{% endblock %}
+{% block content %}
+<p class="crumb"><a href="/batches/{{ b.id }}">← 返回 {{ b.name }}</a></p>
+
+<h1>{{ t.code }}　{{ t.school or '' }}</h1>
+
+<div class="statline">
+  <span>状态 <b>{{ state.label(t.status) }}</b></span>
+  <span>总分 <b>{% if t.total is not none and t.status in ('verified','rendered','done','edited') %}{{ '%.0f'|format(t.total) }}{% else %}无分{% endif %}</b></span>
+  <span>校验 <b class="{{ 'ok' if t.verify == 'pass' else 'warn' }}">{{ t.verify or '—' }}</b></span>
+  <span>字体 <b>{{ t.font_status or '—' }}</b></span>
+  <span>步数 <b>{{ t.steps if t.steps is not none else '—' }}</b></span>
+  <span>token <b>{% if t.tokens %}{{ (t.tokens/1000)|round(0)|int }}k{% else %}—{% endif %}</b></span>
+  <span>费用 <b>{% if t.usd %}${{ '%.3f'|format(t.usd) }}{% else %}—{% endif %}</b></span>
+</div>
+
+{% if t.error %}<div class="banner warn"><b>说明</b>：{{ t.error }}</div>{% endif %}
+
+<div class="foot actions-bar">
+  {% if has_pdf %}
+  <a class="btn primary" href="/teams/{{ b.id }}/{{ t.code }}/report.pdf?dl=1">下载 PDF</a>
+  <a class="btn" href="/teams/{{ b.id }}/{{ t.code }}/report.pdf" target="_blank">新窗口打开 PDF</a>
+  {% endif %}
+  <a class="btn" href="/batches/{{ b.id }}/export.xlsx">导出汇总表</a>
+  {% if info.run_dir %}<span class="hint mono small">归档：{{ info.run_dir }}</span>{% endif %}
+</div>
+
+{% if body %}
+<article class="report">{{ body|safe }}</article>
+{% else %}
+<div class="banner warn">这篇还没有可显示的报告内容（可能尚未出分，或报告文件已不存在）。</div>
+{% endif %}
+{% endblock %}

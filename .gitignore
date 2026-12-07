@@ -1,0 +1,31 @@
+# 私有数据：绝不入库（原始论文、台账、报告、交付物、留档）
+data/
+
+# 构建产物与临时目录
+build/
+
+# 敏感配置
+.env
+.password
+*.key
+*.pem
+
+# 依赖与缓存
+__pycache__/
+*.pyc
+*.pyo
+node_modules/
+.vscode/
+.DS_Store
+*.log
+
+# DSH 平台工具（不是产品依赖；报告渲染器已内置到 service/app/pdf_render.py）
+.agents/
+
+# 与本产品无关（本机其它项目 / DSH 自身备份 / 本机说明）
+DeepSeek-Balance-Whale-Widget/
+dsh-update-backup/
+AGENTS.local.md
+_export_all_subagents.py
+
+# 注意：service/frontend/dist/ **特意提交**（服务器不需要 node 就能跑），不要加进忽略。

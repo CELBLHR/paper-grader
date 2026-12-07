@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}识别结果 · {{ b.name }}{% endblock %}
+{% block content %}
+<h1>识别结果 <span class="mono sub">{{ b.id }}</span></h1>
+<p class="hint">{{ b.name }}　·　{{ triage }}</p>
+
+{% set rc = res.reconcile %}
+{% if rc.provided and not rc.ok %}
+<div class="banner warn">
+  <b>对账不通过</b>：名单 {{ rc.roster_count }} 队，包里识别到 {{ rc.identified_count }} 队。
+  {% if rc.missing %}<div>名单内有、包里没找到（将记为缺报告）：<span class="mono">{{ rc.missing|join('、') }}</span></div>{% endif %}
+  {% if rc.extra %}<div>包里有、名单里没有（请确认是否误收）：<span class="mono">{{ rc.extra|join('、') }}</span></div>{% endif %}
+</div>
+{% elif rc.provided %}
+<div class="banner ok"><b>对账通过</b>：{{ rc.roster_count }} 队全部对上。</div>
+{% else %}
+<div class="banner warn"><b>未提供名单</b>：无法发现漏队。建议补齐名单后重新上传。</div>
+{% endif %}
+
+<div class="statline">
+  <span>识别 <b>{{ res.stats.teams_identified }}</b> 队</span>
+  <span>高置信 <b class="ok">{{ res.stats.high }}</b></span>
+  <span>中 <b class="warn">{{ res.stats.medium }}</b></span>
+  <span>低 <b class="warn">{{ res.stats.low }}</b></span>
+  <span>需转换 <b>{{ res.stats.need_convert }}</b></span>
+  {% if res.no_candidate %}<span class="warn">无候选 <b>{{ res.no_candidate|length }}</b> 队</span>{% endif %}
+</div>
+
+<form method="post" action="/batches/{{ b.id }}/confirm">
+<table class="grid">
+  <thead>
+  <tr><th>队号</th><th>队伍目录</th><th>选定报告</th><th>置信</th>
+      <th class="num">候选</th><th>依据</th><th>改选</th></tr>
+  </thead>
+  <tbody>
+  {% for t in res.teams %}
+    <tr class="{% if t.confidence == 'low' %}row-warn{% endif %}">
+      <td class="mono">{{ t.code }}</td>
+      <td class="small">{{ t.dir or '—' }}</td>
+      <td class="small">{{ t.chosen_name }}<br><span class="muted">{{ t.ext }} · {{ (t.size/1048576)|round(1) }} MB</span></td>
+      <td><span class="conf {{ t.confidence }}">{{ t.confidence }}</span></td>
+      <td class="num">{{ t.n_candidates }}</td>
+      <td class="small muted">{{ t.reason }}</td>
+      <td>
+        {% if t.candidates|length > 1 %}
+        <select name="pick_{{ t.code }}">
+          {% for c in t.candidates %}
+          <option value="{{ c.path }}" {% if c.path == t.chosen %}selected{% endif %}>{{ c.name }}（{{ c.score }}）</option>
+          {% endfor %}
+        </select>
+        {% else %}—{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<div class="foot sticky">
+  <button class="btn primary" type="submit">确认按此批改</button>
+  <span class="hint">确认后只抽取选中的 {{ res.teams|length }} 份报告，然后进入待批改队列。</span>
+</div>
+</form>
+{% endblock %}

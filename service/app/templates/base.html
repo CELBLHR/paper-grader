@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}参赛论文批改{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">参赛论文批改</a>
+  <nav>
+    <a href="/batches/new">＋ 新建批次</a>
+    <form method="post" action="/logout" class="nav-form">
+      <button type="submit" class="linklike">退出</button>
+    </form>
+  </nav>
+</header>
+<main>
+  {% block content %}{% endblock %}
+</main>
+<footer>
+  判分链路：取页 → 字体核验 → 事实包 → 多模态判分 → 硬校验 → 出 PDF
+</footer>
+</body>
+</html>

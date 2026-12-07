@@ -1,0 +1,246 @@
+import type {
+  Batch,
+  ConfirmResult,
+  CreateBatchResult,
+  DataSource,
+  IdentifyResponse,
+  Progress,
+  Team,
+  TeamReport,
+} from '../types';
+import * as mock from '../mock/store';
+
+const SOURCE_KEY = 'grader.source';
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+
+export class ApiError extends Error {
+  status: number;
+  detail?: string;
+
+  constructor(message: string, status = 0, detail?: string) {
+    super(message);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export function getSource(): DataSource {
+  try {
+    // **默认连真实后端**：只有显式切到「演示数据」才用 mock。
+    // 交付给老师/评委时绝不能默认展示虚构队伍——那是不可接受的误导。
+    return localStorage.getItem(SOURCE_KEY) === 'mock' ? 'mock' : 'real';
+  } catch {
+    return 'real';
+  }
+}
+
+export function setSource(source: DataSource): void {
+  try {
+    localStorage.setItem(SOURCE_KEY, source);
+  } catch {
+    /* 隐身模式下忽略 */
+  }
+  // 数据源切换会改变全部缓存口径，直接重载最稳
+  window.location.reload();
+}
+
+/** 下载/预览类地址：必须用 <a href>，不要 fetch + blob（大文件吃内存） */
+export function fileUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const latency = () => sleep(120 + Math.random() * 180);
+
+async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init,
+  });
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const obj = (body ?? {}) as { error?: string; detail?: string };
+    throw new ApiError(obj.error || `请求失败（HTTP ${res.status}）`, res.status, obj.detail);
+  }
+  return body as T;
+}
+
+function normalizeBatch(raw: Batch): Batch {
+  return { ...raw, rubric_id: raw.rubric_id ?? raw.rubric ?? null };
+}
+
+export interface UploadInput {
+  zip: File;
+  roster: File;
+  name: string;
+  event: string;
+  track: string;
+}
+
+export const api = {
+  source: getSource,
+
+  async login(password: string): Promise<void> {
+    if (getSource() === 'mock') {
+      await sleep(260);
+      if (password !== 'demo2026') throw new ApiError('口令不正确', 401);
+      return;
+    }
+    await http('/api/login', { method: 'POST', body: JSON.stringify({ password }) });
+  },
+
+  async logout(): Promise<void> {
+    if (getSource() === 'mock') {
+      await sleep(80);
+      return;
+    }
+    await http('/api/logout', { method: 'POST' });
+  },
+
+  async me(): Promise<boolean> {
+    if (getSource() === 'mock') return true;
+    try {
+      const r = await http<{ authenticated: boolean }>('/api/me');
+      return Boolean(r.authenticated);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return false;
+      throw e;
+    }
+  },
+
+  async listBatches(): Promise<Batch[]> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockListBatches();
+    }
+    const rows = await http<Batch[]>('/api/batches');
+    return rows.map(normalizeBatch);
+  },
+
+  async getBatch(id: string): Promise<Batch> {
+    if (getSource() === 'mock') {
+      await latency();
+      const b = mock.mockGetBatch(id);
+      if (!b) throw new ApiError('批次不存在', 404);
+      return b;
+    }
+    return normalizeBatch(await http<Batch>(`/api/batches/${id}`));
+  },
+
+  async createBatch(input: UploadInput, onProgress: (pct: number) => void): Promise<CreateBatchResult> {
+    if (getSource() === 'mock') {
+      // 演示「6 GB 也要慢慢传」的真实感：分 12 段推进
+      for (let i = 0; i <= 12; i += 1) {
+        await sleep(i === 0 ? 120 : 170);
+        onProgress(Math.round((i / 12) * 100));
+      }
+      await sleep(420); // 识别阶段（读中央目录，不落盘）
+      return mock.mockCreateBatch({ name: input.name, event: input.event, track: input.track });
+    }
+
+    return new Promise<CreateBatchResult>((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('zip_file', input.zip);
+      fd.append('roster_file', input.roster);
+      fd.append('name', input.name);
+      fd.append('event', input.event);
+      fd.append('track', input.track);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/api/batches`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        let body: { error?: string; detail?: string } & Partial<CreateBatchResult> = {};
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onProgress(100);
+          resolve(body as CreateBatchResult);
+        } else {
+          reject(new ApiError(body.error || `上传失败（HTTP ${xhr.status}）`, xhr.status, body.detail));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError('网络中断，上传未完成', 0));
+      xhr.send(fd);
+    });
+  },
+
+  async getIdentify(id: string): Promise<IdentifyResponse> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockIdentify(id);
+    }
+    const raw = await http<{
+      triage: string;
+      scan: IdentifyResponse['scan'];
+      extras?: IdentifyResponse['extras'];
+      identify: IdentifyResponse['identify'];
+    }>(`/api/batches/${id}/identify`);
+    return {
+      triage: raw.triage,
+      scan: raw.scan,
+      extras: raw.extras,
+      identify: raw.identify,
+    };
+  },
+
+  async confirmBatch(id: string, overrides: Record<string, string>): Promise<ConfirmResult> {
+    if (getSource() === 'mock') {
+      await sleep(700);
+      return mock.mockConfirm(id, overrides);
+    }
+    return http<ConfirmResult>(`/api/batches/${id}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ overrides }),
+    });
+  },
+
+  async listTeams(id: string): Promise<Team[]> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockTeams(id);
+    }
+    return http<Team[]>(`/api/batches/${id}/teams`);
+  },
+
+  async startRun(id: string, concurrency: number): Promise<{ started: boolean; reason: string }> {
+    if (getSource() === 'mock') {
+      await sleep(420);
+      return mock.mockStartRun(id);
+    }
+    return http<{ started: boolean; reason: string }>(`/api/batches/${id}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ concurrency }),
+    });
+  },
+
+  async getProgress(id: string): Promise<Progress> {
+    if (getSource() === 'mock') {
+      await sleep(60);
+      return mock.mockProgress(id);
+    }
+    return http<Progress>(`/api/batches/${id}/progress`);
+  },
+
+  async getTeamReport(id: string, code: string): Promise<TeamReport> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockReport(id, code);
+    }
+    return http<TeamReport>(`/api/teams/${id}/${code}`);
+  },
+};
+
+export type Api = typeof api;

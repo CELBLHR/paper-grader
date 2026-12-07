@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>批次</h1>
+
+<div class="statline">
+  <span>磁盘可用 <b class="{{ 'warn' if usage.disk.free_gb < 10 else 'ok' }}">{{ usage.disk.free_gb }} GB</b>
+        / 共 {{ usage.disk.total_gb }} GB</span>
+  <span>原始包 <b>{{ usage.uploads.gb }} GB</b></span>
+  <span>抽取报告 <b>{{ usage.papers.gb }} GB</b></span>
+  <span>agent 归档 <b>{{ usage.agent_runs.gb }} GB</b></span>
+  <span>报告 PDF <b>{{ usage.reports.gb }} GB</b></span>
+</div>
+<p class="hint">
+  上传上限 {{ settings.MAX_UPLOAD_GB }} GB ·
+  剩余低于 {{ settings.MIN_FREE_GB }} GB 拒绝上传 ·
+  原始包留 {{ settings.KEEP_ZIP_HOURS }} 小时 ·
+  抽取报告留最近 {{ settings.KEEP_PAPERS_BATCHES }} 批 ·
+  图片留 {{ settings.KEEP_IMAGES_DAYS }} 天
+  <br>需要手动清理时：<code>python -m app.cli storage --clean --yes</code>（不带参数只看不动）
+</p>
+
+{% if not batches %}
+  <div class="empty">
+    <p>还没有批次。</p>
+    <a class="btn" href="/batches/new">上传第一批</a>
+  </div>
+{% else %}
+<table class="grid">  <thead>
+  <tr><th>批次</th><th>名称</th><th>状态</th><th class="num">队伍</th>
+      <th class="num">完成</th><th class="num">待处理</th><th class="num">需人工</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for row in batches %}
+    {% set b = row.b %}{% set s = row.s %}
+    <tr>
+      <td class="mono">{{ b.id }}</td>
+      <td>{{ b.name }}</td>
+      <td><span class="tag">{{ b.status }}</span></td>
+      <td class="num">{{ s.total }}</td>
+      <td class="num">{{ s.done }}</td>
+      <td class="num">{{ s.pending }}</td>
+      <td class="num {% if s.needs_human %}warn{% endif %}">{{ s.needs_human }}</td>
+      <td class="actions">
+        <a href="/batches/{{ b.id }}">看板</a>
+        {% if b.status == 'identified' %}<a href="/batches/{{ b.id }}/identify">去确认</a>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

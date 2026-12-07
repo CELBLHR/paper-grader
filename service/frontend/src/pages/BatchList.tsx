@@ -1,0 +1,259 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Segmented, Table } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  InboxOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  RightOutlined,
+} from '@ant-design/icons';
+import type { Batch } from '../types';
+import { api } from '../api';
+import { fmtRelative, fmtTime, pct } from '../lib/format';
+import { batchStatusMeta } from '../lib/status';
+import { PageHeader } from '../components/PageHeader';
+import { StatTile } from '../components/StatTile';
+import { Pill } from '../components/Pill';
+import { EmptyState } from '../components/EmptyState';
+
+type Filter = 'all' | 'todo' | 'running' | 'finished';
+
+function matches(batch: Batch, filter: Filter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'todo') return ['identified', 'uploaded', 'created'].includes(batch.status);
+  if (filter === 'running') return batch.status === 'running';
+  return batch.status === 'finished';
+}
+
+export function BatchListPage() {
+  const [filter, setFilter] = useState<Filter>('all');
+  const q = useQuery({ queryKey: ['batches'], queryFn: api.listBatches });
+
+  const batches = q.data ?? [];
+  const counts = useMemo(
+    () => ({
+      all: batches.length,
+      todo: batches.filter((b) => matches(b, 'todo')).length,
+      running: batches.filter((b) => matches(b, 'running')).length,
+      finished: batches.filter((b) => matches(b, 'finished')).length,
+      needsHuman: batches.reduce((s, b) => s + b.stats.needs_human, 0),
+    }),
+    [batches],
+  );
+
+  const rows = batches.filter((b) => matches(b, filter));
+
+  const columns: ColumnsType<Batch> = [
+    {
+      title: '批次',
+      dataIndex: 'name',
+      width: 300,
+      render: (_, b) => (
+        <div>
+          <Link to={`/batches/${b.id}`} style={{ fontWeight: 600, color: '#14171c' }}>
+            {b.name}
+          </Link>
+          <div className="cell-sub">
+            <span className="mono">{b.id}</span>
+            {b.track ? ` · ${b.track}` : ''}
+            {b.event ? ` · ${b.event}` : ''}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 108,
+      render: (status: string) => {
+        const meta = batchStatusMeta(status);
+        return <Pill tone={meta.tone}>{meta.label}</Pill>;
+      },
+    },
+    {
+      title: '进度',
+      width: 210,
+      render: (_, b) => {
+        const { done, total } = b.stats;
+        const p = pct(done, total);
+        return (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className={`mini-bar ${p === 100 ? 'ok' : ''}`}>
+                <i style={{ width: `${p}%` }} />
+              </div>
+              <span className="small num" style={{ color: '#5b6472' }}>
+                <b style={{ color: '#14171c' }}>{done}</b> / {total}
+              </span>
+            </div>
+            <div className="cell-sub">{total ? `${p}% 已出分` : '尚未确认队伍'}</div>
+          </div>
+        );
+      },
+    },
+    {
+      title: '需人工',
+      dataIndex: ['stats', 'needs_human'],
+      width: 92,
+      align: 'left',
+      render: (n: number) =>
+        n > 0 ? (
+          <Pill tone="bad">{n} 队</Pill>
+        ) : (
+          <span className="faint">—</span>
+        ),
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'created_at',
+      width: 120,
+      render: (iso: string) => (
+        <span className="small muted" title={fmtTime(iso)}>
+          {fmtRelative(iso)}
+        </span>
+      ),
+    },
+    {
+      title: '',
+      key: 'action',
+      width: 120,
+      align: 'right',
+      render: (_, b) => {
+        const needConfirm = ['identified', 'uploaded', 'created'].includes(b.status);
+        return needConfirm ? (
+          <Link to={`/batches/${b.id}/identify`}>
+            <Button size="small" type="primary" ghost>
+              去确认 <RightOutlined style={{ fontSize: 10 }} />
+            </Button>
+          </Link>
+        ) : (
+          <Link to={`/batches/${b.id}`}>
+            <Button size="small">查看</Button>
+          </Link>
+        );
+      },
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="工作台"
+        title="批次"
+        sub="每一批材料从上传、确认到出分，都在这张表里。"
+        actions={
+          <>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => q.refetch()}
+              loading={q.isFetching && !q.isLoading}
+            >
+              刷新
+            </Button>
+            <Link to="/batches/new">
+              <Button type="primary" icon={<PlusOutlined />}>
+                新建批次
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <div className="stat-grid">
+        <StatTile label="批次总数" value={counts.all} hint="含试改与正式批次" />
+        <StatTile
+          label="批改中"
+          value={counts.running}
+          tone={counts.running ? 'accent' : undefined}
+          hint={counts.running ? '后台正在跑，可离开页面' : '当前没有运行中的批次'}
+        />
+        <StatTile
+          label="待确认"
+          value={counts.todo}
+          tone={counts.todo ? 'accent' : undefined}
+          hint="识别完成、等人核对"
+        />
+        <StatTile
+          label="需人工处理"
+          value={counts.needsHuman}
+          unit="队"
+          tone={counts.needsHuman ? 'warn' : undefined}
+          hint="失败 / 无效 / 缺报告"
+        />
+      </div>
+
+      {q.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 14, borderRadius: 10 }}
+          message="批次列表加载失败"
+          description={(q.error as Error)?.message}
+          action={
+            <Button size="small" onClick={() => q.refetch()}>
+              重试
+            </Button>
+          }
+        />
+      )}
+
+      <div className="card table-card">
+        <div className="card-head">
+          <div className="card-title">
+            全部批次 <span className="count">{rows.length}</span>
+          </div>
+          <Segmented<Filter>
+            value={filter}
+            onChange={(v) => setFilter(v)}
+            options={[
+              { label: `全部 ${counts.all}`, value: 'all' },
+              { label: `待确认 ${counts.todo}`, value: 'todo' },
+              { label: `批改中 ${counts.running}`, value: 'running' },
+              { label: `已完成 ${counts.finished}`, value: 'finished' },
+            ]}
+          />
+        </div>
+
+        <Table<Batch>
+          rowKey="id"
+          columns={columns}
+          dataSource={rows}
+          loading={q.isLoading}
+          pagination={false}
+          scroll={{ x: 980 }}
+          locale={{
+            emptyText: q.isLoading ? (
+              <div style={{ padding: 40 }} />
+            ) : batches.length === 0 ? (
+              <EmptyState
+                icon={<InboxOutlined />}
+                title="还没有批次"
+                desc="先把安装包和队号名单传上来，识别完成后会停在这里等你确认。"
+                action={
+                  <Link to="/batches/new">
+                    <Button type="primary" icon={<PlusOutlined />}>
+                      上传第一批
+                    </Button>
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<InboxOutlined />}
+                title="没有符合条件的批次"
+                desc="换个筛选条件看看。"
+                action={
+                  <Button onClick={() => setFilter('all')} size="small">
+                    清除筛选
+                  </Button>
+                }
+              />
+            ),
+          }}
+        />
+      </div>
+    </>
+  );
+}

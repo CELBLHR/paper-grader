@@ -1,0 +1,9 @@
+# 密钥与产物不进版本库
+.env
+out/
+__pycache__/
+*.pyc
+_probe*.py
+*.png
+data/
+batches/

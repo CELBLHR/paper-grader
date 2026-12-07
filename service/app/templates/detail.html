@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}{{ b.name }} · 看板{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ b.name }} <span class="mono sub">{{ b.id }}</span></h1>
+<p class="hint">状态 <span class="tag">{{ b.status }}</span>　·　细则 {{ b.rubric_id }}　·　事实 {{ b.fact_version }}</p>
+
+{% if running %}
+<div class="banner ok">
+  <b>批改进行中</b>（已运行 {{ elapsed }} 秒）——本页每 15 秒自动刷新，可以关掉浏览器，后台会继续跑。
+</div>
+{% endif %}
+{% if run_error %}
+<div class="banner warn"><b>上次运行出错</b>：{{ run_error }}</div>
+{% endif %}
+
+<div class="statline">
+  <span>队伍 <b>{{ s.total }}</b></span>
+  <span>完成 <b class="ok">{{ s.done }}</b></span>
+  <span>待处理 <b>{{ s.pending }}</b></span>
+  <span>需人工 <b class="{% if s.needs_human %}warn{% endif %}">{{ s.needs_human }}</b></span>
+</div>
+
+{% if s.by_status %}
+<div class="chips">
+  {% for k, v in s.by_status.items() %}<span class="chip">{{ state.label(k) }} <b>{{ v }}</b></span>{% endfor %}
+</div>
+{% endif %}
+
+{% if s.pending %}
+<form method="post" action="/batches/{{ b.id }}/run" class="foot">
+  <label class="inline">并发 <input type="number" name="concurrency" value="10" min="1" max="30" style="width:5em"></label>
+  <button class="btn primary" type="submit">开始批改</button>
+  <span class="hint">链路：agent 循环。单篇 2–4 分钟、约 208k token；并发上限受本机 socket 限制（实测 20）。</span>
+</form>
+{% endif %}
+
+<div class="foot actions-bar">
+  <a class="btn" href="/batches/{{ b.id }}/export.xlsx">导出汇总表（xlsx）</a>
+  <a class="btn" href="/batches/{{ b.id }}/export.zip">打包下载全部报告（zip）</a>
+</div>
+
+<form method="get" action="/batches/{{ b.id }}" class="filters">
+  <input type="search" name="q" value="{{ q }}" placeholder="搜队号或学校">
+  <select name="status">
+    <option value="">全部状态</option>
+    {% for st in statuses %}
+    <option value="{{ st }}" {% if st == status %}selected{% endif %}>{{ state.label(st) }}</option>
+    {% endfor %}
+  </select>
+  <select name="sort">
+    <option value="code" {% if sort == 'code' %}selected{% endif %}>按队号</option>
+    <option value="score_desc" {% if sort == 'score_desc' %}selected{% endif %}>分数从高到低</option>
+    <option value="score_asc" {% if sort == 'score_asc' %}selected{% endif %}>分数从低到高</option>
+    <option value="status" {% if sort == 'status' %}selected{% endif %}>按状态</option>
+  </select>
+  <button class="btn" type="submit">筛选</button>
+  <span class="hint">共 {{ all_count }} 队{% if teams|length != all_count %}，当前显示 {{ teams|length }} 队{% endif %}</span>
+</form>
+
+<table class="grid">
+  <thead><tr><th>队号</th><th>学校</th><th>状态</th><th class="num">得分</th>
+      <th>校验</th><th>字体</th><th class="num">步数</th><th class="num">token</th>
+      <th class="num">费用</th><th>报告</th><th>说明</th></tr></thead>
+  <tbody>
+  {% for t in teams %}
+    <tr class="{% if t.status in ('failed','missing','invalid') %}row-warn{% endif %}">
+      <td class="mono"><a href="/teams/{{ b.id }}/{{ t.code }}">{{ t.code }}</a></td>
+      <td>{{ t.school or '—' }}</td>
+      <td><span class="tag">{{ state.label(t.status) }}</span></td>
+      <td class="num">{% if t.total is not none and t.status in ('verified','rendered','done','edited') %}{{ '%.0f'|format(t.total) }}{% else %}<span class="muted">无分</span>{% endif %}</td>
+      <td>{% if t.verify %}<span class="conf {{ 'high' if t.verify == 'pass' else 'low' }}">{{ t.verify }}</span>{% else %}—{% endif %}</td>
+      <td class="small">{{ t.font_status or '—' }}</td>
+      <td class="num">{{ t.steps if t.steps is not none else '—' }}</td>
+      <td class="num">{% if t.tokens %}{{ (t.tokens / 1000)|round(0)|int }}k{% else %}—{% endif %}</td>
+      <td class="num">{% if t.usd %}${{ '%.3f'|format(t.usd) }}{% else %}—{% endif %}</td>
+      <td class="small">
+        <a href="/teams/{{ b.id }}/{{ t.code }}">看报告</a>
+      </td>
+      <td class="small muted">{{ (t.error or '')[:70] }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if events %}
+<details>
+  <summary>审计流水（最近 {{ events|length }} 条）</summary>
+  <table class="grid small">
+    <thead><tr><th>时间</th><th>对象</th><th>动作</th><th>流转</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr><td class="mono">{{ e.created_at[11:19] }}</td><td class="mono">{{ e.code or '—' }}</td>
+          <td>{{ e.action }}</td><td class="muted">{{ e.from_status or '' }}{% if e.to_status %} → {{ e.to_status }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}
+{% endblock %}

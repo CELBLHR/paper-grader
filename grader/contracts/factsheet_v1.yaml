@@ -1,0 +1,155 @@
+# 事实包契约
+# 版本：facts-v1（2026-11-25 冻结）
+# 状态：**已被 facts-v2 取代**（contracts/factsheet_v2.yaml），仅留档，不再使用。
+#       取代原因：v1 未披露送图裁剪，模型会对未送页面误判「附件缺失」。
+# 任何改动必须出新版本号并跑回归，详见 §5。
+
+schema:
+  version: facts-v1
+  description: >
+    事实包是「程序已经替模型算好、模型必须直接采信」的那一段输入。
+    它决定了模型对一篇论文的全部先验，也是本系统里**唯一被实证证明能移动 10 分**的东西。
+
+# ─────────────────────────────────────────────────────────────
+# 1. 字段定义
+#    类型：str | int | bool | enum | null
+#    来源：roster（名单注入）/ pipeline（程序计算）/ human（人工）
+#    所有字段**必填**，无值必须显式写 null 或 unknown，不允许缺省。
+# ─────────────────────────────────────────────────────────────
+fields:
+  code:
+    type: str
+    source: roster
+    desc: 队号，如 C022。**必须来自名单，不得由模型从封面推断。**
+  school:
+    type: str
+    source: roster
+    desc: 参赛单位全称，来自名单。
+  fmt:
+    type: enum[pdf, docx]
+    source: pipeline
+    desc: 输入格式。
+  n_pages:
+    type: int | null
+    source: pipeline
+    desc: 页数。docx 一律 null（无稳定页码）。
+  cjk:
+    type: int
+    source: pipeline
+    desc: 正文汉字数（含目录/参考文献，口径见 note）。
+  wordcount_status:
+    type: enum[computed, unknown]
+    source: pipeline
+    desc: 字数是否可核验。文字层为空（扫描件）时必须为 unknown。
+  image_count:
+    type: int
+    source: pipeline
+    desc: 送审图像数量。
+  image_mode:
+    type: enum[page, labeled]
+    source: pipeline
+    desc: page=PDF 逐页渲染（可引页码）；labeled=docx 抽图（引「章节 图N」）。
+  fig_pages:
+    type: list[int]
+    source: pipeline
+    only: image_mode == page
+    desc: 含图页（≥2 图）的页码。
+  checks:
+    type: list[check_result]
+    source: pipeline
+    desc: 程序核验事实项。**facts-v1 中恒为空**；启用属于 facts-v2。
+  unverified:
+    type: list[enum[font, figure_index, references]]
+    source: pipeline
+    desc: >
+      明确未核验的项目，用 key 表示（font=字体字号 / figure_index=图表编号 / references=参考文献）。
+      措辞与行序冻结在实现的注册表里：调用方只能选择「有哪些行」，不能改「怎么说」。
+      facts-v1 默认三项全选。
+    rule: |
+      未注册的 key 会被 build() 拒绝；输出顺序恒为注册表顺序，与传入顺序无关。
+
+check_result:
+  id: str
+  status: enum[pass, fail, unknown]
+  value: any
+  verdict: bool | null
+  feeds: list[str]
+  note: str
+  rule: 三态。**没有"缺席"这一态**——算不出来就是 unknown，必须带原因。
+
+# ─────────────────────────────────────────────────────────────
+# 2. 渲染模板
+#    逐行固定。占位符之外**一个字符都不许变**。
+#    {…} 表示按 §3 的分支替换，不是可选项。
+# ─────────────────────────────────────────────────────────────
+render:
+  template: |
+    - 队号：{code}
+    - 参赛单位：{school}（**以此为准，不得自行更改或推测**）
+    - 输入格式：{fmt}
+    - 总页数：{pages_line}
+    - 全文汉字数：{wordcount_line}
+    - {image_line}
+    - 字体字号核验：未执行（请注明未核验，不要臆断）
+    - 图表编号核验：未执行（请注明为视觉判断结果）
+    - 参考文献核验：未执行
+
+  branches:
+    pages_line:
+      - when: fmt == pdf
+        text: "{n_pages}"
+      - when: fmt == docx
+        text: "未知（docx 无稳定页码；引用请用「章节号 + 图号」）"
+
+    wordcount_line:
+      - when: wordcount_status == computed
+        text: "{cjk}（细则 D2 要求正文 ≥4000）"
+      - when: wordcount_status == unknown
+        text: "unknown（文字层几乎为空，判定为扫描件；**不得据此认为正文不足 4000 字**，请以视觉判断内容完整性，并注明字数未核验）"
+
+    image_line:
+      - when: image_mode == page
+        text: "含图页（≥2 图）：{len(fig_pages)} 个"
+      - when: image_mode == labeled
+        text: "图片：共 {image_count} 张，以【章节 图N】标签随文给出"
+
+# ─────────────────────────────────────────────────────────────
+# 3. facts-v1 的固定形态
+# ─────────────────────────────────────────────────────────────
+v1_constants:
+  unverified: ["font", "figure_index", "references"]
+  checks: []
+  rule: >
+    同一批次内，所有论文的事实包**结构必须完全一致**——行数、行序、措辞都相同，
+    只有占位符的值不同。不允许"这篇有队号、那篇没队号"。
+
+# ─────────────────────────────────────────────────────────────
+# 4. 为什么冻结（实证依据）
+# ─────────────────────────────────────────────────────────────
+rationale:
+  evidence: DECISIONS.md §6.10
+  finding: >
+    同一篇论文（C022）、同一批图片、同一套细则，只改事实包措辞，
+    分数从 78–82 移到 71–76，差约 10 分；而模型自身抖动只有 ±1.5 分。
+  conclusion: >
+    事实包不是"说明文字"，是**评分先验**。随手增删一行，等于悄悄改变了评分尺度。
+
+# ─────────────────────────────────────────────────────────────
+# 5. 变更流程
+# ─────────────────────────────────────────────────────────────
+change_policy:
+  freeze: true
+  bump:
+    - 任何字段增删、措辞改动、行序调整 → 新版本号（facts-v2、facts-v3 …）
+    - 每次运行的 manifest / 报告必须记录 fact_version
+  regression:
+    samples: 6 篇金样本（C001 C016 C022 B001 E013 D003）
+    pass_criteria:
+      - Δ 中位相对上一版变化 ≤ 2
+      - 无单篇变化 > 5
+      - 硬校验 100% 通过
+    action_on_fail: 不许发布，回到上一版
+  forbid:
+    - 为单篇特殊处理而改模板
+    - 在模板里加"可选行"
+    - 不同批次用不同 fact_version 混跑

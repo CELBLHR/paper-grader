@@ -1,0 +1,116 @@
+# 事实包契约 v2
+# 版本：facts-v2（2026-11-26）
+# 状态：**已被 facts-v3 取代**（contracts/factsheet_v3.yaml），仅留档。
+#       取代原因：v3 把「字体字号核验」改为由 check_font 动态判定。
+# 取代：facts-v1（contracts/factsheet_v1.yaml，已冻结留档，不再使用）
+
+schema:
+  version: facts-v2
+  supersedes: facts-v1
+  description: >
+    事实包是「程序已经替模型算好、模型必须直接采信」的那一段输入。
+    实测证明：同一篇论文，事实包措辞变化能让分数移动约 10 分，而模型自身抖动只有 ±1.5 分
+    （DECISIONS §6.10）。所以它必须冻结、必须版本化。
+
+# ─────────────────────────────────────────────────────────────
+# 1. v1 → v2 的变更（唯一变更）
+# ─────────────────────────────────────────────────────────────
+changelog:
+  added:
+    - 字段 image_sent / image_need
+    - 渲染行「图片覆盖：共需 N 张，本次送 M 张（未送部分不代表报告缺图，不得据此判定附件缺失）」
+  removed:
+    - 字段 image_count（被 image_sent 取代，语义相同）
+  reason: |
+    v1 只说了「送了多少张」，没说「本该有多少张」。
+    一旦图片预算裁剪（如 106 页只送 76 张），模型无从得知，会对未送页面
+    判定「附件缺失 / 证据不足」——这是系统性冤枉，且只发生在长报告上。
+  compatibility: 不兼容 v1（多一行）。所有调用方必须同时升级，禁止混跑。
+
+# ─────────────────────────────────────────────────────────────
+# 2. 字段定义（全部必填；无值必须显式表达，不允许省略成空）
+# ─────────────────────────────────────────────────────────────
+fields:
+  code:            {type: str,  source: roster,   desc: 队号。必须来自名单，禁止模型推断}
+  school:          {type: str,  source: roster,   desc: 参赛单位全称，来自名单}
+  fmt:             {type: "enum[pdf, docx]", source: pipeline}
+  n_pages:         {type: "int | null", source: pipeline, desc: docx 恒为 null}
+  cjk:             {type: int,  source: pipeline, desc: 正文汉字数}
+  wordcount_status:{type: "enum[computed, unknown]", source: pipeline,
+                    desc: 文字层为空（扫描件）时必须为 unknown}
+  image_sent:      {type: int,  source: pipeline, desc: 本次实际送出的图片数}
+  image_need:      {type: int,  source: pipeline,
+                    desc: 按规则应当送的图片数。缺省等于 image_sent}
+  image_mode:      {type: "enum[page, labeled]", source: pipeline,
+                    desc: page=PDF 逐页渲染；labeled=docx 抽图}
+  fig_pages:       {type: "list[int]", source: pipeline, only: image_mode == page}
+  checks:          {type: "list[check_result]", source: pipeline,
+                    desc: facts-v2 恒为空；启用属于 facts-v3}
+  unverified:      {type: "list[enum[font, figure_index, references]]", source: pipeline,
+                    desc: 措辞与行序冻结在实现注册表中，调用方只能选「有哪些」}
+
+invariants:
+  - 0 <= image_sent <= image_need
+  - wordcount_status == unknown 时 cjk 必须很小（< 500），否则视为数据自相矛盾
+  - fmt == docx 时 n_pages 必须为 null
+
+# ─────────────────────────────────────────────────────────────
+# 3. 渲染模板（逐行固定，占位符之外一个字符都不许变）
+# ─────────────────────────────────────────────────────────────
+render:
+  template: |
+    - 队号：{code}
+    - 参赛单位：{school}（**以此为准，不得自行更改或推测**）
+    - 输入格式：{fmt}
+    - 总页数：{pages_line}
+    - 全文汉字数：{wordcount_line}
+    - {image_line}
+    - 图片覆盖：共需 {image_need} 张，本次送 {image_sent} 张（未送部分不代表报告缺图，不得据此判定附件缺失）
+    - 字体字号核验：未执行（请注明未核验，不要臆断）
+    - 图表编号核验：未执行（请注明为视觉判断结果）
+    - 参考文献核验：未执行
+
+  branches:
+    pages_line:
+      - {when: "fmt == pdf",  text: "{n_pages}"}
+      - {when: "fmt == docx", text: "未知（docx 无稳定页码；引用请用「章节号 + 图号」）"}
+    wordcount_line:
+      - {when: "wordcount_status == computed", text: "{cjk}（细则 D2 要求正文 ≥4000）"}
+      - {when: "wordcount_status == unknown",
+         text: "unknown（文字层几乎为空，判定为扫描件；**不得据此认为正文不足 4000 字**，请以视觉判断内容完整性，并注明字数未核验）"}
+    image_line:
+      - {when: "image_mode == page",    text: "含图页（≥2 图）：{len(fig_pages)} 个"}
+      - {when: "image_mode == labeled", text: "图片：共 {image_sent} 张，以【章节 图N】标签随文给出"}
+
+  rules:
+    - 「图片覆盖」行**无条件输出**，即使没有裁剪——保证同批所有论文的事实包结构完全一致，
+      不允许出现「这篇有这行、那篇没有」。
+    - 「无法核验」三行的取舍只由 unverified 决定，行序恒为注册表顺序，与传入顺序无关。
+
+# ─────────────────────────────────────────────────────────────
+# 4. 配套参数（不属于事实包，但与之耦合）
+# ─────────────────────────────────────────────────────────────
+image_budget:
+  default: 80
+  evidence: 101 篇实测：图片需求中位 20、p90 37、最大 76；预算 60 会截断 2 篇，预算 80 则零截断。
+  rule: |
+    预算必须可配置（按批次覆盖）。每批跑完统计「被截断篇数 = image_need > image_sent 的篇数」，
+    **只要 > 0 就告警**——被截断的篇最容易被模型判成「附件缺失」。
+
+# ─────────────────────────────────────────────────────────────
+# 5. 变更流程
+# ─────────────────────────────────────────────────────────────
+change_policy:
+  freeze: true
+  bump: 任何字段增删、措辞改动、行序调整 → 新版本号，并更新 fact_version 记录
+  regression:
+    samples: 6 篇金样本（C001 C016 C022 B001 E013 D003）
+    pass_criteria:
+      - Δ 中位相对上一版变化 ≤ 2
+      - 无单篇变化 > 5
+      - 硬校验 100% 通过
+    action_on_fail: 回退到上一版，不许发布
+  forbid:
+    - 为单篇特殊处理而改模板
+    - 在模板里加"可选行"
+    - 不同批次混用不同 fact_version

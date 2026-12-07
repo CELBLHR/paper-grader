@@ -1,0 +1,15 @@
+# 服务端运行时依赖（判分内核的依赖另见 grader）
+fastapi>=0.110
+uvicorn[standard]>=0.27
+jinja2>=3.1
+python-multipart>=0.0.9
+itsdangerous>=2.1       # 登录会话签名
+markdown>=3.5           # 报告 Markdown → HTML
+requests>=2.31          # 仅测试用
+
+# 判分链路直接依赖
+pymupdf>=1.24
+python-docx>=1.1
+reportlab>=4.0
+pyyaml>=6.0
+openpyxl>=3.1           # 汇总表导出
