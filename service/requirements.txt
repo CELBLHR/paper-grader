@@ -13,3 +13,4 @@ python-docx>=1.1
 reportlab>=4.0
 pyyaml>=6.0
 openpyxl>=3.1           # 汇总表导出
+pillow>=10.0            # PDF 页转 JPEG / docx 抽图（grading_agent、docx_reader 都 import PIL）

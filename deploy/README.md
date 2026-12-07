@@ -158,6 +158,8 @@ curl -s http://127.0.0.1:8000/healthz      # {"ok":true,"db":true}
 
 ## 7. 日常运维
 
+> 下文 `python` 指 venv 里的解释器：`/opt/paper_grading/.venv/bin/python`（systemd 不激活 venv）。
+
 ```bash
 sudo systemctl restart grader        # 重启
 sudo journalctl -u grader -f         # 实时日志
