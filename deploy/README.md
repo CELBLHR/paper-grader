@@ -55,33 +55,30 @@ sudo systemctl restart grader
 
 > 数据在 `data/`（`git pull` 不会碰它），已被 `.gitignore` 挡住。
 
-### 服务器拉不动 GitHub 时：先修，别急着换通道
+### 服务器拉 GitHub：实测数据与三条路
 
-2026-12-07 实测这台机器（121.41.165.74）默认 `git clone/pull` 必失败，但**不是 GitHub 被封**，
-是两个可修的问题叠加：
+**先说结论：git 走 HTTPS 在这台机器上不稳，别指望它。** 2026-12-07 量化实测（同一台机、同一时段）：
 
-| 现象 | 根因 | 证据 |
+| 测法 | 结果 |
+|---|---|
+| `git fetch origin` × 6 次（带固定 IP + 全局 `http.version=HTTP/1.1`） | **成功 0 / 失败 6**，报 `GnuTLS recv error (-110)` |
+| `curl` 拉 `codeload.github.com` 的 tar.gz × 3 次 | **成功 3 / 3**，1.65–1.68 MB/s |
+| 单次浅克隆（同一批设置，某次窗口内） | 成功过 1 次，3.72 MB/s |
+| `curl https://github.com/`（默认 DNS 结果） | 15 秒零字节；换 `20.205.243.166` → 200 / 0.74 s |
+
+**怎么读这组数**：带宽和"被封"都不是问题（codeload 全绿、克隆跑出过 3.7 MB/s）；
+问题在 **git 用的 GnuTLS 与这条链路**——同样走 HTTPS，curl（OpenSSL）能成、git（GnuTLS）大面积失败。
+所以"固定 IP + HTTP/1.1"只能算**碰运气**，不能当通道。
+
+**三条路，按可靠性排**：
+
+| 方案 | 可靠性 | 代价 |
 |---|---|---|
-| `curl https://github.com/` 15 秒零字节 | **DNS 把 github.com 解析到不通的 IP**，且结果会漂移（先后拿到 `20.247.166.64`、`57.155.223.240`） | 同一个域名换 `20.205.243.166` → HTTP 200 / 0.74 s |
-| `fatal: ... curl 16 Error in the HTTP2 framing layer` | **链路上 HTTP/2 帧被打断**，git 默认用 HTTP/2 | 强制 `http.version=HTTP/1.1` 后克隆成功 |
+| **① SSH over 443**（推荐） | 高——SSH 协议不经 TLS/GnuTLS；`ssh.github.com:443` TCP 可达、SSH 握手正常 | 需要往 GitHub 加一把**只读部署密钥**（`deploy/setup-ssh-remote.sh` 一键配置） |
+| **② bundle 通道**（现状兜底） | 高——完全不依赖服务器出网 | 每次更新要在本机推一个 2 MB 的 bundle |
+| ③ HTTPS + 固定 IP + HTTP/1.1 | 低（实测 0/6） | 无，但别依赖 |
 
-**修复脚本（幂等、有备份、可回滚）**：
-
-```bash
-sudo bash /opt/paper_grading/deploy/fix-github-access.sh
-```
-
-它做两件事：① 按候选列表试出一个可用的 github.com IP，写进 `/etc/hosts`（带
-`# paper-grader: github.com IP pin` 标记，只动自己这一行，改前备份到 `/root/hosts.bak-<时间>`）；
-② `git config --global http.version HTTP/1.1`。跑完会实测 `git ls-remote` 与 `git fetch --dry-run`。
-
-修好后 `git pull` 恢复正常（实测克隆 3.72 MB/s）。
-
-**注意两点**：固定 IP 是权宜——GitHub 的接入 IP 可能变，那时重跑脚本换一个即可；
-`HTTP/1.1` 是全局 git 配置，别的仓库也受影响（一般无感）。
-
-**回滚**：删 `/etc/hosts` 里带上面标记的两行（或 `cp /root/hosts.bak-* /etc/hosts`），
-并 `git config --global --unset http.version`。
+先把 ① 配好，日常就是标准 `git pull`；② 留作应急。
 
 ### 仍然保留的兜底：bundle 通道（本机操作）
 

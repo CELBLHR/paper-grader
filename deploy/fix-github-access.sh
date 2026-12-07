@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# 修「服务器拉不动 GitHub」：实测问题是两件事叠加，不是网络被封死。
+# 缓解「git 走 HTTPS 不稳」：固定 github.com 的可用 IP + 让 git 用 HTTP/1.1。
 #
-#   ① DNS 把 github.com 解析到一个不通的 IP（实测 15 秒零字节，且结果会漂移）
-#   ② 链路上 HTTP/2 帧被打断：git 报 `curl 16 Error in the HTTP2 framing layer`
+# ⚠️ 这只是**碰运气**，不是通道。2026-12-07 实测：加上这两项之后 `git fetch` 仍 6 次全失败
+#    （`GnuTLS recv error (-110)`），只有某一次窗口里克隆成功过。
+#    同期 `curl` 拉 codeload tar.gz 3/3 成功、1.65 MB/s —— 说明不是带宽/封锁，
+#    是 **git 用的 GnuTLS 与这条链路不合**。
 #
-# 对策：① 在 /etc/hosts 固定一个实测可用的 github.com IP（按候选列表逐个试）
-#       ② 全局 git http.version=HTTP/1.1
+# ✅ 稳定方案：SSH over 443（不经过 TLS），见 deploy/setup-ssh-remote.sh
+# ✅ 应急方案：bundle 通道（本机 git bundle → scp → git pull），见 deploy/README.md
 #
-# 幂等：重复跑只会换 IP。有备份：/root/hosts.bak-<时间>。
-# 回滚：删掉 /etc/hosts 里带 `paper-grader: github.com IP pin` 标记的两行，
-#       并 `git config --global --unset http.version`。
-#
-# 用法：sudo bash deploy/fix-github-access.sh [仓库目录]
+# 本脚本仍保留，因为：DNS 把 github.com 指到不通 IP 是**独立**的问题，修它至少能让
+# curl / pip / 其他 HTTPS 客户端正常工作。
 set -u
 
 MARK="# paper-grader: github.com IP pin"
