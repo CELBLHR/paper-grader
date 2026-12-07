@@ -52,6 +52,8 @@ export function AppShell() {
     queryFn: () => api.getBatch(bid as string),
     enabled: Boolean(bid),
     staleTime: 5_000,
+    // 侧边栏的状态徽标也要跟着动，否则批改结束了它还显示"批改中"
+    refetchInterval: 10_000,
   });
   const batch = batchQ.data;
   const meta = batch ? batchStatusMeta(batch.status) : null;

@@ -29,7 +29,15 @@ function matches(batch: Batch, filter: Filter): boolean {
 
 export function BatchListPage() {
   const [filter, setFilter] = useState<Filter>('all');
-  const q = useQuery({ queryKey: ['batches'], queryFn: api.listBatches });
+  // 有批次在批改时 3 秒刷一次；没有就 30 秒兜一次（后台可能被别人启动）。
+  // 另外显式打开「切回窗口就刷」——全局是关掉的，列表页正好最需要它。
+  const q = useQuery({
+    queryKey: ['batches'],
+    queryFn: api.listBatches,
+    refetchInterval: (query) =>
+      query.state.data?.some((b) => b.status === 'running') ? 3_000 : 30_000,
+    refetchOnWindowFocus: true,
+  });
 
   const batches = q.data ?? [];
   const counts = useMemo(
@@ -107,13 +115,17 @@ export function BatchListPage() {
     },
     {
       title: '更新时间',
-      dataIndex: 'created_at',
+      // 原来绑的是 created_at，状态变了这一列也不动，看着像"没刷新"。
+      dataIndex: 'updated_at',
       width: 120,
-      render: (iso: string) => (
-        <span className="small muted" title={fmtTime(iso)}>
-          {fmtRelative(iso)}
-        </span>
-      ),
+      render: (iso: string | null | undefined, b: Batch) => {
+        const t = iso || b.created_at;
+        return (
+          <span className="small muted" title={fmtTime(t)}>
+            {fmtRelative(t)}
+          </span>
+        );
+      },
     },
     {
       title: '',
