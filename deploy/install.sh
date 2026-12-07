@@ -33,7 +33,7 @@ echo "==> [5/5] 自检"
 python - <<'PY'
 import os, shutil, sys
 from pathlib import Path
-sys.path.insert(0, "service")
+sys.path.insert(0, "config")
 import paths
 print(f"  项目根      : {paths.PROJECT_ROOT}")
 print(f"  配置文件    : {paths.GRADER / '.env'} 存在={ (paths.GRADER / '.env').exists() }")
