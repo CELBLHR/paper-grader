@@ -188,7 +188,7 @@ export function LoginPage() {
           </div>
 
           <div className="login-foot">
-            <span>会话有效期 7 天</span>
+            <span>会话有效期 12 小时</span>
             <span>接口版本 2026-12</span>
           </div>
         </div>

@@ -972,8 +972,24 @@ h4 {
   margin-bottom: 26px;
 }
 
-.login-form .ant-input-affix-wrapper,
-.login-form .ant-input {
+/* 高度只给外层 affix 容器。
+   坑：同时给内层 .ant-input 也设 height:44px，内层会叠加 large 尺寸自带的内边距
+   （上下各 7px），文字被顶到框底——占位符「口令」看起来往下歪。
+   正确做法：外层定高、内层占满且清零内边距，单行输入框的文字由浏览器自己居中。 */
+.login-form .ant-input-affix-wrapper {
+  height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.login-form .ant-input-affix-wrapper .ant-input {
+  height: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 不带前后缀的普通输入框（本页目前没用，留着以防以后加） */
+.login-form input.ant-input:not(.ant-input-affix-wrapper input) {
   height: 44px;
 }
 
