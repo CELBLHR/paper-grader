@@ -23,6 +23,9 @@ from starlette.middleware.sessions import SessionMiddleware
 DEFAULT_PASSWORD = "demo2026"
 SERVICE_DIR = Path(__file__).resolve().parent.parent
 COOKIE_NAME = "grader_session"
+# 会话时长：默认 12 小时（原为 7 天）。演示场景下"忘记退出"的暴露面比"少登一次"更值得防。
+# 可用 GRADER_SESSION_HOURS 覆盖；改口令仍会让所有旧会话立即失效（密钥由口令派生）。
+SESSION_HOURS = int(os.environ.get("GRADER_SESSION_HOURS") or 12)
 PUBLIC_PREFIXES = ("/static", "/app")   # /app = 前端静态产物，要能先加载出来才能显示登录页
 # 登录相关本身必须放行；/api/me 要能如实报告"未登录"，也放行
 PUBLIC_PATHS = ("/login", "/api/login", "/api/logout", "/api/me", "/healthz")
@@ -103,5 +106,5 @@ def install(app) -> None:
     """按正确顺序挂中间件：Auth 在内，Session 在外。"""
     app.add_middleware(AuthMiddleware)
     app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY,
-                       session_cookie=COOKIE_NAME, max_age=7 * 24 * 3600,
+                       session_cookie=COOKIE_NAME, max_age=SESSION_HOURS * 3600,
                        same_site="lax", https_only=False)

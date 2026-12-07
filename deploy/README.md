@@ -14,15 +14,22 @@
 | 公网 IP | `121.41.165.74` |
 | 系统 | Ubuntu 22.04.5 LTS / 内核 5.15 / **2 核 3.5 GB / 40 GB（可用 33 GB）** |
 | 访问地址 | `http://121.41.165.74:8000/app/` |
-| 架构 | 外网 → **nginx:8000（HTTP Basic Auth）** → app `127.0.0.1:8001`（uvicorn） |
+| 架构 | 外网 → **nginx:8000（登录限流 + 安全响应头）** → app `127.0.0.1:8001`（**应用登录是唯一的门**） |
 | 代码 | `/opt/paper_grading`，`origin` = GitHub，但**这台机器直连 GitHub 拉不动代码**（见下） |
-| 口令 | Basic Auth：用户 `paper`，哈希在 `/etc/nginx/.htpasswd`；应用登录口令在 `/etc/systemd/system/grader.service` 的 `GRADER_WEB_PASSWORD` |
+| 口令 | 只有一道：应用登录口令，在 `/etc/systemd/system/grader.service` 的 `GRADER_WEB_PASSWORD` |
+| 登录防爆破 | nginx `limit_req` 限 `POST /api/login`：**10 次/分钟，突发 3**，超出直接 **429** |
+| 会话 | 12 小时（`GRADER_SESSION_HOURS` 可调），改口令即全员下线 |
+| 审计 | 每次登录成功/失败追加一行到 `data/products/service-data/login.log`（含来源 IP、UA） |
 | 防火墙 | 服务器本机 `ufw` 才是真正的闸门（安全组只是外层）：只放行 22 / 80 / 443 / **8000** |
 | 宝塔面板 | 机器出厂自带，已 `disable` + 停进程（文件留在 `/www`，可 `systemctl enable --now bt` 回滚） |
 
-**为什么 app 只监听 127.0.0.1:8001**：如果 app 还挂在 `0.0.0.0:8000`，别人可以直接打内部端口绕过 nginx 的 Basic Auth。门禁只有在"没有旁路"时才成立。
+**为什么 app 只监听 127.0.0.1:8001**：如果 app 还挂在 `0.0.0.0:8000`，任何人都能绕过 nginx 直接打内部端口。门禁只有在"没有旁路"时才成立。
 
-**Basic Auth 的真实定位**：挡扫描器与爬虫的"门帘"，**不是保密手段**——明文 HTTP 下密码是 base64，能被抓包看到。要真正保密，优先用安全组/ufw **限源 IP**，或上 HTTPS（需域名 + 备案）。
+**为什么不再叠一层 Basic Auth**：两层用的是同一种东西（一个共享口令），叠起来只买到"纵深"，却要输两次密码。改成了"单道应用登录 + nginx 限流 + 会话收紧 + 安全头"。
+`/etc/nginx/.htpasswd` **保留未删**，想恢复 Basic Auth 只需在 nginx 配置里加两行（见 §4.5 末尾）。
+
+> ⚠️ 仍然存在的残余风险：明文 HTTP 下**抓包就能拿到口令/Cookie**，限流和会话管理防不了这个。
+> 要防抓包只有两条路：安全组/ufw **限源 IP**，或上 **HTTPS**（需域名 + 备案）。当前是"接受该风险"的状态。
 
 ---
 
@@ -161,27 +168,44 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now grader
 ```
 
-### 4.5 nginx 反向代理 + Basic Auth（外网唯一入口）
+### 4.5 nginx 反向代理 + 登录限流（外网唯一入口）
 
 ```bash
-sudo apt-get install -y nginx apache2-utils
-sudo htpasswd -c /etc/nginx/.htpasswd paper          # 交互式设置密码
-sudo chown root:www-data /etc/nginx/.htpasswd && sudo chmod 640 /etc/nginx/.htpasswd
-sudo rm -f /etc/nginx/sites-enabled/default
+sudo apt-get install -y nginx
+sudo rm -f /etc/nginx/sites-enabled/default     # 80 不对外提供默认页
 ```
 
 `/etc/nginx/conf.d/paper_grading.conf`：
 
 ```nginx
+# 登录限流：按真实来源 IP，10 次/分钟、突发 3。超出直接 429。
+# 为什么放 nginx：app 只监听 127.0.0.1，反代后它看到的都是 127.0.0.1，在应用里按 IP 限流是错的。
+limit_req_zone $binary_remote_addr zone=login_zone:10m rate=10r/m;
+
 server {
     listen 8000;
     server_name _;
+    server_tokens off;              # 不回显 nginx 版本
     client_max_body_size 2G;        # 略高于 GRADER_MAX_UPLOAD_GB(1.5)
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
     proxy_request_buffering off;    # 1.5GB 包流式转发，不落 nginx 临时盘
-    auth_basic "paper grading";
-    auth_basic_user_file /etc/nginx/.htpasswd;
+    limit_req_status 429;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;      # 防点击劫持
+    add_header Referrer-Policy no-referrer always;
+
+    location = /api/login {
+        limit_req zone=login_zone burst=3 nodelay;
+        proxy_pass http://127.0.0.1:8001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Connection "";
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8001;
         proxy_http_version 1.1;
@@ -199,6 +223,16 @@ sudo nginx -t && sudo systemctl enable --now nginx && sudo systemctl reload ngin
 
 > `proxy_request_buffering off` 别漏：默认 nginx 会先把整个包收下来落盘再转发，40 GB 盘扛不了几批。
 
+**可选：想把 Basic Auth 那层加回来**（`/etc/nginx/.htpasswd` 一直保留着，用户 `paper`）：
+
+```nginx
+    auth_basic "paper grading";
+    auth_basic_user_file /etc/nginx/.htpasswd;
+```
+
+加在 `server {` 里（或只加在 `location /` 里），`nginx -t && systemctl reload nginx` 即可。
+重置密码：`sudo htpasswd /etc/nginx/.htpasswd paper`。
+
 ### 4.6 放行端口（**两层都要**）
 
 ```bash
@@ -212,15 +246,20 @@ sudo ufw allow 8000/tcp && sudo ufw status    # 服务器本机防火墙
 ## 5. 验证
 
 1. 浏览器打开 **http://<公网IP>:8000/app/**
-2. 先弹 Basic Auth 框（账号 `paper`），再是应用自己的口令登录页
-3. 应看到批次列表 + 顶部「磁盘可用 / 原始包 / 抽取报告 / agent 归档」
+2. 直接是应用自己的登录页（不再有 Basic Auth 弹框）
+3. 输入口令后看到批次列表 + 顶部「磁盘可用 / 原始包 / 抽取报告 / agent 归档」
 
 命令行验证（`8001` 是 app 内网口，`8000` 是 nginx）：
 
 ```bash
-curl -s http://127.0.0.1:8001/healthz                      # {"ok":true,"db":true}
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/app/          # 期望 401
-curl -s -o /dev/null -w '%{http_code}\n' -u paper:口令 http://127.0.0.1:8000/app/   # 期望 200
+curl -s http://127.0.0.1:8001/healthz                                  # {"ok":true,"db":true}
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/app/    # 期望 200（前端外壳本就公开）
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/batches   # 期望 401（接口要登录）
+curl -s -o /dev/null -w '%{http_code}\n' -I http://127.0.0.1:8000/app/       # 看安全响应头
+# 限流：连打 10 次错口令，应出现 429
+for i in $(seq 1 10); do curl -s -o /dev/null -w '%{http_code} ' -X POST \
+  -H 'Content-Type: application/json' -d '{"password":"wrong"}' \
+  http://127.0.0.1:8000/api/login; done; echo
 ```
 
 ---
@@ -231,7 +270,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -u paper:口令 http://127.0.0.1:8000/a
 |---|---|---|
 | 浏览器**一直转圈到超时** | 包被丢：`ufw` 没放行（或安全组没放行） | `sudo ufw status`；阿里云安全组入方向加 8000/TCP |
 | **连接被拒绝** | 服务没起来 | `sudo systemctl status grader`、`journalctl -u grader -n 50` |
-| 弹 Basic Auth 框但输对也进不去 | `.htpasswd` 权限/属主不对，nginx 读不到 | `ls -l /etc/nginx/.htpasswd`（应 root:www-data 640） |
+| 连续快速输错口令后返回 **429** | nginx 登录限流生效（10 次/分钟、突发 3） | 正常防爆破。等 1 分钟；要放宽改 `rate=` |
 | 500 / 空页 | 依赖或路径问题 | 看 journalctl，重点看「启动自检」里的路径与依赖 |
 | 能打开但登录失败 | 口令没生效 | 改完 `grader.service` 后要 `daemon-reload` + `restart` |
 | 上传很久不动 | 带宽 3–5 Mbps，1 GB 要 20–40 分钟 | 正常；演示请传 2–4 支队的小包（约 2 MB） |
@@ -283,7 +322,7 @@ sudo systemctl start grader
 
 ## 附：如果以后要域名 + HTTPS
 
-现在 8000 已经是「nginx + Basic Auth」的结构，上加 HTTPS 只需给同一个 server 块加 `listen 443 ssl` 与证书，`proxy_pass` 保持不变（仍指 `127.0.0.1:8001`）。
+现在 8000 已经是「nginx → 127.0.0.1:8001」的结构，上加 HTTPS 只需给同一个 server 块加 `listen 443 ssl` 与证书，`proxy_pass` 保持不变。
 
 需要：域名 + **ICP 备案**（大陆地域必须）+ 80/443 放行。
 
@@ -307,4 +346,4 @@ server {
 }
 ```
 
-上了 HTTPS 之后，Basic Auth 才有真正的保密意义（明文 HTTP 下它只是门帘）。
+上了 HTTPS 之后，链路上才真正不透明；在此之前，"限流 + 会话收紧"只解决爆破与遗忘退出，解决不了抓包。

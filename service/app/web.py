@@ -12,6 +12,7 @@
     python -m app.web --port 9000
 """
 
+import json
 import os
 import shutil
 import threading
@@ -196,6 +197,41 @@ def _startup_maintenance():
 
 
 # ── 登录 ────────────────────────────────────────────────────────────────
+def _client_ip(request: Request) -> str:
+    """取真实来源 IP。
+
+    线上挡在前面的是 nginx（app 只监听 127.0.0.1），所以 `X-Forwarded-For` 由我们自己的
+    nginx 写入，可信；直连（本机调试）时取 socket 对端。
+    **前提**：app 绝不能对外监听，否则 XFF 可被伪造。
+    """
+    xff = request.headers.get("x-forwarded-for") or ""
+    first = xff.split(",")[0].strip()
+    if first:
+        return first
+    return request.client.host if request.client else "-"
+
+
+def _audit_login(request: Request, ok: bool) -> None:
+    """登录审计：一行 JSON 追加到 service-data/login.log。
+
+    为什么要有：去掉 nginx 的 Basic Auth 之后，应用登录是**唯一**的门。
+    没有审计就无法回答"是不是有人在爆破"。写失败绝不影响登录本身。
+    """
+    try:
+        p = paths.SERVICE_DATA / "login.log"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "ok": ok,
+            "ip": _client_ip(request),
+            "ua": (request.headers.get("user-agent") or "")[:120],
+        }
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001  审计失败不能拖垮登录
+        pass
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/"):
     if request.session.get("auth"):
@@ -208,10 +244,12 @@ def login_page(request: Request, next: str = "/"):
 @app.post("/login")
 def login_submit(request: Request, password: str = Form(...), next: str = Form("/")):
     if not auth.check(password):
+        _audit_login(request, False)
         return templates.TemplateResponse(request, "login.html",
                                           {"next": next, "error": "口令不正确",
                                            "default_pw": auth.using_default_password()},
                                           status_code=401)
+    _audit_login(request, True)
     request.session["auth"] = True
     target = next if next.startswith("/") else "/"     # 只允许站内跳转
     return RedirectResponse(target, status_code=303)
@@ -538,7 +576,9 @@ async def _body(request: Request) -> dict:
 async def api_login(request: Request):
     payload = await _body(request)
     if not auth.check(payload.get("password", "")):
+        _audit_login(request, False)
         raise HTTPException(401, "口令不正确")
+    _audit_login(request, True)
     request.session["auth"] = True
     return {"ok": True}
 
