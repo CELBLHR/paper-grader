@@ -66,4 +66,5 @@ python -m app.cli storage --clean --yes       # 没先跑不带 --yes 的演算
 ## 6. 运维 / 上线
 
 一切见 `deploy/README.md`（部署、更新通道、线上架构）与 `deploy/运维手册.md`（排障、备份、恢复、红线）。
+服务器拉不动 GitHub 时先跑 `deploy/fix-github-access.sh`（固定 IP + HTTP/1.1），真不行再用 bundle 兜底。
 其中**同一硬约束**：线上台账一次只删一个批次，绝不遍历。

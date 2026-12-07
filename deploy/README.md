@@ -55,22 +55,37 @@ sudo systemctl restart grader
 
 > 数据在 `data/`（`git pull` 不会碰它），已被 `.gitignore` 挡住。
 
-### ⚠️ 先测这 30 秒，再决定用哪条路
+### 服务器拉不动 GitHub 时：先修，别急着换通道
+
+2026-12-07 实测这台机器（121.41.165.74）默认 `git clone/pull` 必失败，但**不是 GitHub 被封**，
+是两个可修的问题叠加：
+
+| 现象 | 根因 | 证据 |
+|---|---|---|
+| `curl https://github.com/` 15 秒零字节 | **DNS 把 github.com 解析到不通的 IP**，且结果会漂移（先后拿到 `20.247.166.64`、`57.155.223.240`） | 同一个域名换 `20.205.243.166` → HTTP 200 / 0.74 s |
+| `fatal: ... curl 16 Error in the HTTP2 framing layer` | **链路上 HTTP/2 帧被打断**，git 默认用 HTTP/2 | 强制 `http.version=HTTP/1.1` 后克隆成功 |
+
+**修复脚本（幂等、有备份、可回滚）**：
 
 ```bash
-cd /tmp && timeout 30 git clone --depth 1 https://github.com/CELBLHR/paper-grader.git _probe
+sudo bash /opt/paper_grading/deploy/fix-github-access.sh
 ```
 
-| 结果 | 说明 | 走哪条路 |
-|---|---|---|
-| 成功 | 出网正常 | 上面的 `git clone` + `git pull` |
-| `GnuTLS recv error` / `Operation too slow` / 卡住 | **杭州这台机器实测就是这种**：`git ls-remote` 能过（小请求），但拉代码的大流量被掐 | 走下面的 **bundle 兜底** |
+它做两件事：① 按候选列表试出一个可用的 github.com IP，写进 `/etc/hosts`（带
+`# paper-grader: github.com IP pin` 标记，只动自己这一行，改前备份到 `/root/hosts.bak-<时间>`）；
+② `git config --global http.version HTTP/1.1`。跑完会实测 `git ls-remote` 与 `git fetch --dry-run`。
 
-**实测教训**：`git ls-remote` 通 ≠ 能 clone。小请求能过，几 MB 的 pack 传输会被中断，所以别用 `ls-remote` 判断。
+修好后 `git pull` 恢复正常（实测克隆 3.72 MB/s）。
 
-### 服务器拉不动 GitHub 时的更新方式（bundle 兜底，本机操作）
+**注意两点**：固定 IP 是权宜——GitHub 的接入 IP 可能变，那时重跑脚本换一个即可；
+`HTTP/1.1` 是全局 git 配置，别的仓库也受影响（一般无感）。
 
-在**本机**（能推 GitHub 的开发机）执行：
+**回滚**：删 `/etc/hosts` 里带上面标记的两行（或 `cp /root/hosts.bak-* /etc/hosts`），
+并 `git config --global --unset http.version`。
+
+### 仍然保留的兜底：bundle 通道（本机操作）
+
+万一哪天脚本也挑不出可用 IP（或 GitHub 整段不可达），用这个，不依赖服务器出网：
 
 ```powershell
 cd F:\2026_08_10\paper_grading
@@ -80,7 +95,10 @@ scp build\tmp\paper-grader.bundle root@121.41.165.74:/root/
 ssh root@121.41.165.74 "cd /opt/paper_grading && git pull --ff-only /root/paper-grader.bundle main && sudo systemctl restart grader"
 ```
 
-bundle 里带完整提交历史，拉完 `git log` 与 GitHub 完全一致，`origin` 仍指向 GitHub（等哪天出网恢复就能直接 `git pull`）。
+> bundle 只快进本地 `main`，**不会更新 `origin/main`**（服务器会显示 `main...origin/main [ahead N]`），
+> 出网恢复后跑一次 `git fetch origin` 就对齐了。
+
+**判断能不能拉，别只看 `git ls-remote`**（它走小请求，能过）；看 `git fetch --dry-run` 是否报错。
 
 ---
 
@@ -152,21 +170,24 @@ DEEPSEEK_MODEL=deepseek-flash
 
 ---
 
-## 4. 改访问口令并启动
+## 4. 写访问口令并启动
+
+**口令不进仓库**：`deploy/grader.service` 用 `EnvironmentFile=-/opt/paper_grading/deploy/grader.local.env`
+读取，该文件已被 `.gitignore` 挡住。这样单元文件可以随代码一起 `git pull`，线上口令不会被覆盖。
 
 ```bash
-# 改口令（把 change-me-please 换掉）
-sudo sed -i 's/GRADER_WEB_PASSWORD=.*/GRADER_WEB_PASSWORD=你的口令/' \
-  /opt/paper_grading/deploy/grader.service
+# 1) 写本地 env（一次即可，权限收紧）
+sudo install -m 600 /dev/null /opt/paper_grading/deploy/grader.local.env
+sudo sh -c 'printf "GRADER_WEB_PASSWORD=%s\n" "你的口令" > /opt/paper_grading/deploy/grader.local.env'
 
-# 只监听本机回环：外面只留 nginx 那一道门（详见文首架构）
-sudo sed -i 's/--host 0\.0\.0\.0 --port 8000/--host 127.0.0.1 --port 8001/' \
-  /opt/paper_grading/deploy/grader.service
-
+# 2) 装单元并启动（单元里已是 127.0.0.1:8001，不用再改端口）
 sudo cp /opt/paper_grading/deploy/grader.service /etc/systemd/system/grader.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now grader
 ```
+
+> 口令位置变了以后，想改口令只改 `grader.local.env` 再 `systemctl restart grader`——**不要再改单元文件**，
+> 否则服务器上会出现 git 本地改动，下次 `git pull` 会冲突（这坑踩过：单元里塞过口令，结果 pull 报本地冲突）。
 
 ### 4.5 nginx 反向代理 + 登录限流（外网唯一入口）
 

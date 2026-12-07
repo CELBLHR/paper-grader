@@ -12,8 +12,12 @@ Environment=LANG=C.UTF-8
 Environment=LC_ALL=C.UTF-8
 Environment=PYTHONIOENCODING=utf-8
 
-# ── 访问口令（正式部署必须改，别用默认的 demo2026）──
-Environment=GRADER_WEB_PASSWORD=change-me-please
+# ── 访问口令：不入库，放在本地 env 文件里 ──
+# 部署时创建 /opt/paper_grading/deploy/grader.local.env（已被 .gitignore 挡住），内容一行：
+#     GRADER_WEB_PASSWORD=<你的口令>
+# 这样仓库里的单元文件可以随代码一起更新，线上口令不会被 git 改动/覆盖。
+# 前面的 `-` 表示文件不存在也不报错（便于首次部署）。
+EnvironmentFile=-/opt/paper_grading/deploy/grader.local.env
 
 # ── 小机器（2C4G / 40GB）的存储与上传策略 ──
 Environment=GRADER_MAX_UPLOAD_GB=1.5
@@ -26,8 +30,9 @@ Environment=GRADER_KEEP_TRACE_DAYS=90
 # 若前端单独起 dev server 才需要；同域部署留空
 Environment=GRADER_CORS_ORIGINS=
 
-# 建表后改成实际路径；venv 里的解释器
-ExecStart=/opt/paper_grading/.venv/bin/python -m app.web --host 0.0.0.0 --port 8000
+# 只监听回环：外网入口是 nginx:8000（见 deploy/nginx-paper_grading.conf）。
+# 改成 0.0.0.0 会绕过 nginx 的登录限流与安全响应头。
+ExecStart=/opt/paper_grading/.venv/bin/python -m app.web --host 127.0.0.1 --port 8001
 
 Restart=always
 RestartSec=3
