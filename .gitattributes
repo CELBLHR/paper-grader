@@ -1,0 +1,5 @@
+# 行尾规范化：只约束「在 Linux 上被解释执行」的文件，避免 CRLF 让脚本/单元文件失效。
+# 注意：刻意不用 `* text=auto`——那会把 grader/ 下的文件全部重写行尾，
+# 而 grader/ 由另一条线维护，不允许本线改动。
+*.sh                text eol=lf
+deploy/grader.service text eol=lf
