@@ -175,7 +175,11 @@ sudo apt-get install -y nginx
 sudo rm -f /etc/nginx/sites-enabled/default     # 80 不对外提供默认页
 ```
 
-`/etc/nginx/conf.d/paper_grading.conf`：
+`/etc/nginx/conf.d/paper_grading.conf`（**仓库里有源文件**：`deploy/nginx-paper_grading.conf`，直接 `cp` 即可，避免线上配置与文档漂移）：
+
+```bash
+sudo cp deploy/nginx-paper_grading.conf /etc/nginx/conf.d/paper_grading.conf
+```
 
 ```nginx
 # 登录限流：按真实来源 IP，10 次/分钟、突发 3。超出直接 429。
@@ -195,6 +199,11 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options SAMEORIGIN always;      # 防点击劫持
     add_header Referrer-Policy no-referrer always;
+
+    # 裸 IP 进来直接给新版界面；用 302 不用 301（301 会被浏览器长期缓存）
+    location = / {
+        return 302 /app/;
+    }
 
     location = /api/login {
         limit_req zone=login_zone burst=3 nodelay;
