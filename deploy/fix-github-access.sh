@@ -6,7 +6,7 @@
 #    同期 `curl` 拉 codeload tar.gz 3/3 成功、1.65 MB/s —— 说明不是带宽/封锁，
 #    是 **git 用的 GnuTLS 与这条链路不合**。
 #
-# ✅ 稳定方案：SSH over 443（不经过 TLS），见 deploy/setup-ssh-remote.sh
+# ✅ 稳定方案（已采用）：SSH over 443，见 deploy/setup-ssh-remote.sh，实测 fetch 6/6
 # ✅ 应急方案：bundle 通道（本机 git bundle → scp → git pull），见 deploy/README.md
 #
 # 本脚本仍保留，因为：DNS 把 github.com 指到不通 IP 是**独立**的问题，修它至少能让

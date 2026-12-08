@@ -55,30 +55,37 @@ sudo systemctl restart grader
 
 > 数据在 `data/`（`git pull` 不会碰它），已被 `.gitignore` 挡住。
 
-### 服务器拉 GitHub：实测数据与三条路
+### 服务器怎么从 GitHub 更新（2026-12-08 定论）
 
-**先说结论：git 走 HTTPS 在这台机器上不稳，别指望它。** 2026-12-07 量化实测（同一台机、同一时段）：
+**日常就是标准 `git pull`** —— 通道已切成 **SSH over 443**，实测稳定：
 
 | 测法 | 结果 |
 |---|---|
-| `git fetch origin` × 6 次（带固定 IP + 全局 `http.version=HTTP/1.1`） | **成功 0 / 失败 6**，报 `GnuTLS recv error (-110)` |
-| `curl` 拉 `codeload.github.com` 的 tar.gz × 3 次 | **成功 3 / 3**，1.65–1.68 MB/s |
-| 单次浅克隆（同一批设置，某次窗口内） | 成功过 1 次，3.72 MB/s |
-| `curl https://github.com/`（默认 DNS 结果） | 15 秒零字节；换 `20.205.243.166` → 200 / 0.74 s |
+| `git fetch origin` × 6 次 | **6 / 6 成功**，平均 **3.7 秒** |
+| 完整 `git clone`（170 文件） | **5.6 秒**，`git fsck` 无损坏 |
+| 对照组：同一台机走 HTTPS | `git fetch` **0 / 6**，报 `GnuTLS recv error (-110)`；同期 `curl` 拉 codeload tar.gz **3/3**、1.65 MB/s |
 
-**怎么读这组数**：带宽和"被封"都不是问题（codeload 全绿、克隆跑出过 3.7 MB/s）；
-问题在 **git 用的 GnuTLS 与这条链路**——同样走 HTTPS，curl（OpenSSL）能成、git（GnuTLS）大面积失败。
-所以"固定 IP + HTTP/1.1"只能算**碰运气**，不能当通道。
+**为什么 HTTPS 不行**：不是带宽、也不是"被墙"。codeload 走 curl（OpenSSL）全绿，
+而 git 在 Ubuntu 22.04 上链接 **GnuTLS**，与这条链路的组合大面积握手失败。
+换 IP、强制 HTTP/1.1 只是碰运气（实测 0/6），别依赖。
 
-**三条路，按可靠性排**：
+**现网配置**（已就位）：
 
-| 方案 | 可靠性 | 代价 |
-|---|---|---|
-| **① SSH over 443**（推荐） | 高——SSH 协议不经 TLS/GnuTLS；`ssh.github.com:443` TCP 可达、SSH 握手正常 | 需要往 GitHub 加一把**只读部署密钥**（`deploy/setup-ssh-remote.sh` 一键配置） |
-| **② bundle 通道**（现状兜底） | 高——完全不依赖服务器出网 | 每次更新要在本机推一个 2 MB 的 bundle |
-| ③ HTTPS + 固定 IP + HTTP/1.1 | 低（实测 0/6） | 无，但别依赖 |
+```
+git remote  = ssh://git@github.com/CELBLHR/paper-grader.git
+~/.ssh/config:
+    Host github.com
+        HostName ssh.github.com      # 443 端口，不经过 TLS
+        Port 443
+        User git
+        IdentityFile /root/.ssh/paper_grader_deploy
+GitHub 侧: 仓库 Deploy keys 里那把只读公钥（对应上面的私钥）
+```
 
-先把 ① 配好，日常就是标准 `git pull`；② 留作应急。
+一键配置（换机器时用）：`sudo bash deploy/setup-ssh-remote.sh`；
+它会写 `~/.ssh/config`、切 `origin`、并实测 fetch。前置：GitHub Deploy keys 里已有该机器的公钥。
+
+> 判断"能不能拉"永远看 `git fetch`，别看 `git ls-remote`（后者走小请求，能过不代表能拉）。
 
 ### 仍然保留的兜底：bundle 通道（本机操作）
 

@@ -66,5 +66,5 @@ python -m app.cli storage --clean --yes       # 没先跑不带 --yes 的演算
 ## 6. 运维 / 上线
 
 一切见 `deploy/README.md`（部署、更新通道、线上架构）与 `deploy/运维手册.md`（排障、备份、恢复、红线）。
-服务器 git 走 HTTPS 不稳（GnuTLS），用 `deploy/setup-ssh-remote.sh` 切 SSH over 443；临时更新走 bundle。
+服务器走 **SSH over 443** 拉代码（`git pull` 可用，实测 6/6）；HTTPS git 不稳（GnuTLS）别用；兜底见 README。
 其中**同一硬约束**：线上台账一次只删一个批次，绝不遍历。
