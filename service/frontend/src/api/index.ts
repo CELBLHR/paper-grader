@@ -169,7 +169,18 @@ export const api = {
           onProgress(100);
           resolve(body as CreateBatchResult);
         } else {
-          reject(new ApiError(body.error || `上传失败（HTTP ${xhr.status}）`, xhr.status, body.detail));
+          // 502/503/504/0 且响应体为空：几乎都是链路中途被掐（VPN、代理、公司网关），
+          // 服务端此时只会记到一条“请求体没传完”，用 HTTP 状态误导人。给一句可操作的提示。
+          const linkDropped =
+            (xhr.status === 0 || xhr.status >= 502) && !xhr.responseText;
+          const hint = linkDropped ? '（链路中途中断：若开着 VPN/代理，关掉后重试）' : '';
+          reject(
+            new ApiError(
+              body.error || `上传失败（HTTP ${xhr.status}）${hint}`,
+              xhr.status,
+              body.detail,
+            ),
+          );
         }
       };
       xhr.onerror = () => reject(new ApiError('网络中断，上传未完成', 0));

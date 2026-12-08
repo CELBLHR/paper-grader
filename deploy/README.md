@@ -308,6 +308,7 @@ for i in $(seq 1 10); do curl -s -o /dev/null -w '%{http_code} ' -X POST \
 | 500 / 空页 | 依赖或路径问题 | 看 journalctl，重点看「启动自检」里的路径与依赖 |
 | 能打开但登录失败 | 口令没生效 | 改完 `grader.service` 后要 `daemon-reload` + `restart` |
 | 上传很久不动 | 带宽 3–5 Mbps，1 GB 要 20–40 分钟 | 正常；演示请传 2–4 支队的小包（约 2 MB） |
+| **上传报 502 / 400 且响应为空** | **客户端 VPN 或代理中断了上传**（2026-12-08 实测：开 VPN 时 25 MB 包报 502，关掉后同一台机 200；服务端 access.log 里 0 条 5xx，只记一条 body 没传完的 400） | 关掉 VPN/代理重试 |
 
 ---
 
