@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Input } from 'antd';
 import {
   CloudUploadOutlined,
@@ -13,6 +14,11 @@ import { FileDrop } from '../components/FileDrop';
 export function RubricImportPage() {
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
+  const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api.getSettings() });
+  const maxPdfMb = settingsQ.data?.max_rubric_pdf_mb;
+  const maxPdfPages = settingsQ.data?.max_rubric_pdf_pages;
+  const maxPdfMbText = maxPdfMb === undefined ? '…' : String(maxPdfMb);
+  const maxPdfPagesText = maxPdfPages === undefined ? '…' : String(maxPdfPages);
   const [pdf, setPdf] = useState<File | null>(null);
   const [name, setName] = useState('');
   const [event, setEvent] = useState('');
@@ -28,8 +34,8 @@ export function RubricImportPage() {
       message.error('评分细则需要是 .pdf 文件');
       return;
     }
-    if (f && f.size > 20 * 1024 * 1024) {
-      message.error('PDF 不能超过 20 MB，请压缩后再上传');
+    if (f && maxPdfMb !== undefined && f.size > maxPdfMb * 1024 * 1024) {
+      message.error(`PDF 不能超过 ${maxPdfMb} MB，请压缩后再上传`);
       return;
     }
     setPdf(f);
@@ -89,7 +95,9 @@ export function RubricImportPage() {
               <span>
                 评分细则 PDF <span className="req">*</span>
               </span>
-              <span className="faint small">.pdf · ≤ 20 MB · ≤ 20 页</span>
+              <span className="faint small">
+                .pdf · ≤ {maxPdfMbText} MB · ≤ {maxPdfPagesText} 页
+              </span>
             </div>
             <FileDrop
               accept=".pdf"
@@ -274,7 +282,9 @@ export function RubricImportPage() {
               <div>· 统一档位：同一份细则共用一套档位名（如 优/良/中/差）</div>
               <div>· 各档分数范围连续完整，合起来正好覆盖 0 到满分</div>
               <div>· 分数为整数；各分项合计等于一级指标满分；各一级指标合计等于总分</div>
-              <div>· 一个文件只放一套评分细则，不超过 20 页、20 MB</div>
+              <div>
+                · 一个文件只放一套评分细则，不超过 {maxPdfPagesText} 页、{maxPdfMbText} MB
+              </div>
               <div>· 最好上传可直接复制文字的 PDF（如从 Word / WPS 直接导出）</div>
             </div>
             <div className="form-hint" style={{ marginTop: 10 }}>

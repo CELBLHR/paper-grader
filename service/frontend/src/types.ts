@@ -304,4 +304,12 @@ export interface RubricDeleteResult {
   deleted: string;
 }
 
+/** GET /api/settings：运行期生效的上传与导入限额 */
+export interface Settings {
+  max_upload_gb: number;
+  min_free_gb: number;
+  max_rubric_pdf_mb: number;
+  max_rubric_pdf_pages: number;
+}
+
 export type DataSource = 'mock' | 'real';

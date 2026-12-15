@@ -11,6 +11,7 @@ import type {
   RubricStatus,
   RubricSummary,
   RubricUpdate,
+  Settings,
   Team,
   TeamReport,
 } from '../types';
@@ -22,6 +23,13 @@ export { ApiError };
 
 const SOURCE_KEY = 'grader.source';
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+/** mock 模式与真实后端的默认限额保持一致（真实环境以 /api/settings 为准） */
+const MOCK_SETTINGS: Settings = {
+  max_upload_gb: 1.5,
+  min_free_gb: 5.0,
+  max_rubric_pdf_mb: 20,
+  max_rubric_pdf_pages: 20,
+};
 
 export function getSource(): DataSource {
   try {
@@ -132,6 +140,14 @@ export const api = {
     }
   },
 
+  async getSettings(): Promise<Settings> {
+    if (getSource() === 'mock') {
+      await latency();
+      return { ...MOCK_SETTINGS };
+    }
+    return http<Settings>('/api/settings');
+  },
+
   async listBatches(): Promise<Batch[]> {
     if (getSource() === 'mock') {
       await latency();
@@ -153,7 +169,7 @@ export const api = {
 
   async createBatch(input: UploadInput, onProgress: (pct: number) => void): Promise<CreateBatchResult> {
     if (getSource() === 'mock') {
-      // 演示「6 GB 也要慢慢传」的真实感：分 12 段推进
+      // 演示「大包也要慢慢传」的真实感：分 12 段推进
       for (let i = 0; i <= 12; i += 1) {
         await sleep(i === 0 ? 120 : 170);
         onProgress(Math.round((i / 12) * 100));
@@ -303,7 +319,9 @@ export const api = {
   ): Promise<RubricDetail> {
     if (getSource() === 'mock') {
       if (!/\.pdf$/i.test(pdf.name)) throw new ApiError('仅支持 PDF 文件', 400);
-      if (pdf.size > 20 * 1024 * 1024) throw new ApiError('PDF 不能超过 20 MB', 413);
+      if (pdf.size > MOCK_SETTINGS.max_rubric_pdf_mb * 1024 * 1024) {
+        throw new ApiError(`PDF 不能超过 ${MOCK_SETTINGS.max_rubric_pdf_mb} MB`, 413);
+      }
       for (let i = 0; i <= 10; i += 1) {
         await sleep(i === 0 ? 80 : 70);
         onProgress?.(i * 10);

@@ -21,6 +21,9 @@ export function NewBatchPage() {
     queryKey: ['rubrics', 'active'],
     queryFn: () => api.listRubrics('active'),
   });
+  const settingsQ = useQuery({ queryKey: ['settings'], queryFn: () => api.getSettings() });
+  const maxUploadGb = settingsQ.data?.max_upload_gb;
+  const maxUploadText = maxUploadGb === undefined ? '…' : String(maxUploadGb);
   const activeRubrics = rubricsQ.data ?? [];
   const [rubricId, setRubricId] = useState('');
   const [zip, setZip] = useState<File | null>(null);
@@ -190,7 +193,7 @@ export function NewBatchPage() {
               <span>
                 安装包 <span className="req">*</span>
               </span>
-              <span className="faint small">.zip · 最大 8 GB</span>
+              <span className="faint small">.zip · 最大 {maxUploadText} GB</span>
             </div>
             <FileDrop
               accept=".zip"
@@ -202,7 +205,7 @@ export function NewBatchPage() {
                   拖入安装包，或 <span>点击选择</span>
                 </span>
               }
-              hint="6 GB 的整包也可以，只查看文件清单，不会整包解压"
+              hint={`最大 ${maxUploadText} GB，只查看文件清单，不会整包解压`}
             />
           </div>
 
@@ -320,7 +323,7 @@ export function NewBatchPage() {
               <li>
                 <span className="n">1</span>
                 <span>
-                  只查看压缩包里有哪些文件，<b>不用先把 6 GB 整包解压</b>，通常几秒就能完成。
+                  只查看压缩包里有哪些文件，<b>不用先整包解压</b>，通常几秒就能完成。
                 </span>
               </li>
               <li>
@@ -352,7 +355,7 @@ export function NewBatchPage() {
             <div className="quote-box">
               每队一个文件夹，文件夹名以<b>队号 + 学校</b>开头；技术报告放在文件夹内任意层级，
               文件名尽量包含“技术报告”。附件、软著、仿真报告可以一并放，系统会过滤。
-              整包请控制在 8 GB 以内。
+              整包请控制在 {maxUploadText} GB 以内。
             </div>
             <div className="form-hint" style={{ marginTop: 10 }}>
               <Link to="/">先去看看已有批次</Link>
