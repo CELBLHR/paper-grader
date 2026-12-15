@@ -41,15 +41,21 @@ export const BATCH_STATUS: Record<BatchStatus, StatusMeta> = {
   finished: { label: '已完成', tone: 'ok' },
 };
 
-/** 队伍状态：12 个值全部有中文，避免页面里出现英文枚举 */
+/**
+ * 队伍状态：后端 12 个值保留原语义，界面按老师能理解的口径合并显示。
+ * - 待批改：gated / converted
+ * - 批改中：graded / normalized
+ * - 已出分：verified / rendered
+ * 判断有没有分仍然只看原始状态（HAS_SCORE_STATUS），不能被这里的中文标签影响。
+ */
 export const TEAM_STATUS: Record<TeamStatus, StatusMeta> = {
   discovered: { label: '已识别', tone: 'wait' },
   gated: { label: '待批改', tone: 'wait' },
-  converted: { label: '已归一化', tone: 'neutral' },
-  graded: { label: '已批改', tone: 'run' },
-  normalized: { label: '已标准化', tone: 'run' },
-  verified: { label: '已校验', tone: 'ok' },
-  rendered: { label: '已出 PDF', tone: 'ok' },
+  converted: { label: '待批改', tone: 'wait' },
+  graded: { label: '批改中', tone: 'run' },
+  normalized: { label: '批改中', tone: 'run' },
+  verified: { label: '已出分', tone: 'ok' },
+  rendered: { label: '已出分', tone: 'ok' },
   done: { label: '完成', tone: 'ok' },
   edited: { label: '人工改分', tone: 'ok' },
   failed: { label: '失败', tone: 'bad' },
@@ -72,9 +78,9 @@ export function batchStatusMeta(status: string): StatusMeta {
 }
 
 export const CONFIDENCE_LABEL: Record<Confidence, string> = {
-  high: '高置信',
-  medium: '中置信',
-  low: '低置信',
+  high: '有把握',
+  medium: '需留意',
+  low: '请核对',
 };
 
 /** 评分细则状态（契约 B.1）：中文固定，不意译 */
@@ -85,8 +91,8 @@ export const RUBRIC_STATUS: Record<RubricStatus, { label: string; tone: Tone }> 
 };
 
 export const RUBRIC_SOURCE: Record<RubricSource, string> = {
-  builtin: '内置',
-  imported: '导入',
+  builtin: '系统自带',
+  imported: '上传',
 };
 
 export function rubricStatusMeta(status: string): { label: string; tone: Tone } {
@@ -99,9 +105,9 @@ export const VERIFY_LABEL: Record<'pass' | 'fail', string> = {
 };
 
 export const FONT_LABEL: Record<'pass' | 'fail' | 'unknown', string> = {
-  pass: '合格',
-  fail: '不合格',
-  unknown: '无法核验',
+  pass: '符合',
+  fail: '不符合',
+  unknown: '无法核对',
 };
 
 export function verifyMeta(v: VerifyResult): StatusMeta {
@@ -112,9 +118,9 @@ export function verifyMeta(v: VerifyResult): StatusMeta {
 
 export function fontMeta(v: FontStatus): StatusMeta {
   // unknown 不扣分，绝不能显示成“不合格”
-  if (v === 'pass') return { label: '合格', tone: 'ok' };
-  if (v === 'fail') return { label: '不合格', tone: 'warn' };
-  if (v === 'unknown') return { label: '无法核验', tone: 'neutral' };
+  if (v === 'pass') return { label: '符合', tone: 'ok' };
+  if (v === 'fail') return { label: '不符合', tone: 'warn' };
+  if (v === 'unknown') return { label: '无法核对', tone: 'neutral' };
   return { label: '—', tone: 'neutral' };
 }
 

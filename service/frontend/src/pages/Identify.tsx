@@ -51,6 +51,7 @@ export function IdentifyPage() {
     queryFn: () => api.getIdentify(bid),
     enabled: Boolean(bid),
   });
+  const rubricsQ = useQuery({ queryKey: ['rubrics'], queryFn: () => api.listRubrics('all') });
 
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -61,6 +62,9 @@ export function IdentifyPage() {
 
   const data = identifyQ.data;
   const batch = batchQ.data;
+  const rubricName = batch
+    ? rubricsQ.data?.find((r) => r.id === batch.rubric_id)?.name
+    : undefined;
   const payload = data?.identify;
   const teams = payload?.teams ?? [];
   const rec = payload?.reconcile;
@@ -168,16 +172,16 @@ export function IdentifyPage() {
             </div>
             <div className="cell-sub">
               {sizeText(t.size)}
-              {t.ext === '.docx' ? ' · 需转 PDF' : ''}
+              {t.ext === '.docx' ? ' · 需转成 PDF' : ''}
             </div>
           </div>
         );
       },
     },
     {
-      title: '置信度',
+      title: '识别把握',
       dataIndex: 'confidence',
-      width: 96,
+      width: 104,
       render: (c: IdentifyTeam['confidence']) => (
         <Pill tone={c === 'high' ? 'ok' : c === 'medium' ? 'wait' : 'bad'}>
           {CONFIDENCE_LABEL[c]}
@@ -185,13 +189,13 @@ export function IdentifyPage() {
       ),
     },
     {
-      title: '候选',
+      title: '备选报告',
       dataIndex: 'n_candidates',
-      width: 74,
+      width: 86,
       render: (n: number) => <span className="num small">{n || '—'}</span>,
     },
     {
-      title: '识别依据',
+      title: '判断依据',
       dataIndex: 'reason',
       render: (reason: string) => (
         <Tooltip title={reason}>
@@ -210,7 +214,7 @@ export function IdentifyPage() {
             {expanded.includes(t.code) ? '收起' : '改选'}
           </Button>
         ) : (
-          <span className="faint small nowrap">唯一候选</span>
+          <span className="faint small nowrap">仅一份</span>
         ),
     },
   ];
@@ -265,11 +269,11 @@ export function IdentifyPage() {
             <span className="sep" style={{ color: '#d3d7dd' }}>
               ·
             </span>
-            <span>细则 {batch?.rubric_id ?? '—'}</span>
+            <span>评分标准：{rubricName ?? '—'}</span>
             <span className="sep" style={{ color: '#d3d7dd' }}>
               ·
             </span>
-            <span>人工确认后才抽取文件</span>
+            <span>确认后才会保存选中的报告</span>
           </>
         }
         actions={
@@ -284,7 +288,7 @@ export function IdentifyPage() {
           <FileSearchOutlined />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="triage-label">输入体检</div>
+          <div className="triage-label">材料检查</div>
           <div className="triage-text">{data.triage}</div>
         </div>
         <div className="triage-meta">
@@ -293,7 +297,7 @@ export function IdentifyPage() {
             <div className="v">{payload.stats.teams_identified} 份</div>
           </div>
           <div className="item">
-            <div className="k">需转换</div>
+            <div className="k">需转成 PDF</div>
             <div className="v">{payload.stats.need_convert} 份</div>
           </div>
           <div className="item">
@@ -309,7 +313,7 @@ export function IdentifyPage() {
           <div style={{ flex: 1 }}>
             <b>
               {rec.provided
-                ? `对账发现 ${rec.missing.length + rec.extra.length} 处不一致，确认前请先核对`
+                ? `名单核对发现 ${rec.missing.length + rec.extra.length} 处不一致，确认前请先检查`
                 : '未提供队号名单，无法发现漏队与多余队'}
             </b>
             <ul>
@@ -348,7 +352,7 @@ export function IdentifyPage() {
         <div className="reconcile ok">
           <CheckCircleFilled className="ri" />
           <div>
-            <b>对账通过：{rec.identified_count} 队全部对上</b>
+            <b>名单核对通过：{rec.identified_count} 队全部对上</b>
             <div style={{ fontSize: 12, marginTop: 2, opacity: 0.85 }}>
               名单 {rec.roster_count} 人，识别 {rec.identified_count} 队，无缺失、无多余。
             </div>
@@ -362,19 +366,19 @@ export function IdentifyPage() {
           <div className="v">{payload.stats.teams_identified}</div>
         </div>
         <div className="metric-inline">
-          <div className="k">高置信</div>
+          <div className="k">有把握</div>
           <div className="v" style={{ color: '#0b6b4a' }}>
             {payload.stats.high}
           </div>
         </div>
         <div className="metric-inline">
-          <div className="k">中 / 低置信</div>
+          <div className="k">需留意 / 请核对</div>
           <div className="v" style={{ color: payload.stats.low ? '#b42318' : '#14171c' }}>
             {payload.stats.medium} / {payload.stats.low}
           </div>
         </div>
         <div className="metric-inline">
-          <div className="k">无候选</div>
+          <div className="k">未找到报告</div>
           <div className="v">{payload.no_candidate.length}</div>
         </div>
         <div className="metric-inline">
@@ -382,7 +386,7 @@ export function IdentifyPage() {
           <div className="v">{rec?.roster_count ?? '—'}</div>
         </div>
         <div className="metric-inline" style={{ marginLeft: 'auto' }}>
-          <div className="k">取证体量</div>
+          <div className="k">抽取文件大小</div>
           <div className="v">{fmtMB(totalBytes / 1024 / 1024)}</div>
         </div>
       </div>
@@ -392,7 +396,7 @@ export function IdentifyPage() {
           <div className="card-title">
             识别结果 <span className="count">{rows.length}</span>
             <span className="card-hint" style={{ marginLeft: 8 }}>
-              多候选的队可以展开改选
+              有多份备选报告的队可以展开改选
             </span>
           </div>
           <div className="toolbar">
@@ -426,7 +430,7 @@ export function IdentifyPage() {
               return (
                 <div className="cand-panel">
                   <div className="cand-title">
-                    选择这一队的主报告（{t.candidates.length} 个候选，按识别权重排序）
+                    选择这一队的主报告（共 {t.candidates.length} 份备选，按推荐程度排序）
                   </div>
                   <Radio.Group
                     value={selected}
@@ -443,16 +447,16 @@ export function IdentifyPage() {
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div className="cand-path">{c.path}</div>
                           <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                            {c.path === t.chosen && <Pill tone="neutral">原识别</Pill>}
+                            {c.path === t.chosen && <Pill tone="neutral">系统原选</Pill>}
                             {overrides[t.code] === c.path && <Pill tone="ok">当前选择</Pill>}
                           </div>
                         </div>
-                        <span className="cand-score">权重 {c.score}</span>
+                        <span className="cand-score">推荐度 {c.score}</span>
                       </label>
                     ))}
                   </Radio.Group>
                   <div className="form-hint">
-                    改选只决定抽取哪一份文件，不影响判分口径；确认后不可再改。
+                    改选只会更换批改所用的报告，不会改变评分标准；确认后不能再次修改。
                   </div>
                 </div>
               );
@@ -484,7 +488,7 @@ export function IdentifyPage() {
         <div className="confirm-bar">
           <div className="summary">
             <b>该批次已确认</b>
-            <div className="faint small">识别结果已锁定，队伍已进入批改队列。</div>
+            <div className="faint small">识别结果不能再修改，队伍已进入批改队列。</div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
             <Link to={`/batches/${bid}`}>
@@ -497,13 +501,13 @@ export function IdentifyPage() {
       ) : (
         <div className="confirm-bar">
           <div className="summary">
-            将确认 <b>{chosenTeams.length}</b> 队 · 抽取 <b>{chosenTeams.length}</b> 份报告 · 约{' '}
+            将确认 <b>{chosenTeams.length}</b> 队 · 保存 <b>{chosenTeams.length}</b> 份报告 · 约{' '}
             <b>{fmtMB(totalBytes / 1024 / 1024)}</b>
             {overrideCount > 0 && (
               <span style={{ color: '#0b6b4a' }}> · 已改选 {overrideCount} 队</span>
             )}
             <div className="faint small">
-              确认后只抽取选中的文件，不落全量解压；名单内缺失的队伍会被标记为缺报告。
+              确认后只会保存选中的报告，不会把整包解压；名单里缺失的队伍会被标记为缺报告。
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
@@ -526,7 +530,7 @@ export function IdentifyPage() {
       <Modal
         open={riskOpen}
         onCancel={() => setRiskOpen(false)}
-        title="对账不一致，确认前请核对"
+        title="名单核对不一致，确认前请检查"
         okText="仍要确认"
         cancelText="返回核对"
         okButtonProps={{ danger: true, disabled: !riskChecked, loading: confirming }}
@@ -547,7 +551,7 @@ export function IdentifyPage() {
           }
         />
         <div className="small muted" style={{ marginBottom: 12 }}>
-          确认后系统只会抽取当前选中的 {chosenTeams.length} 份报告，并立即进入待批改。
+          确认后只会保存当前选中的 {chosenTeams.length} 份报告，并立即进入待批改。
         </div>
         <Checkbox checked={riskChecked} onChange={(e) => setRiskChecked(e.target.checked)}>
           我已人工核对名单差异，仍按当前识别结果确认

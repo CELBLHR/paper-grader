@@ -18,6 +18,11 @@ import type {
   RubricValidation,
 } from '../types';
 import { ApiError } from '../lib/apiError';
+import {
+  availableCheckDesc,
+  availableCheckLabel,
+  checkParamText,
+} from '../lib/teacherCopy';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 演示模式的评分细则（契约 B，2026-12-15）。
@@ -151,7 +156,7 @@ function baseChecks(fontExpect: RubricFontExpect[]): RubricCheck[] {
     {
       id: 'body_wordcount',
       type: 'text_length',
-      desc: '正文字数 ≥4000',
+      desc: '正文字数不少于 4000 字',
       target: 'body',
       op: '>=',
       value: 4000,
@@ -161,7 +166,7 @@ function baseChecks(fontExpect: RubricFontExpect[]): RubricCheck[] {
     {
       id: 'font_profile',
       type: 'pdf_font_profile',
-      desc: '正文字体要求仿宋四号',
+      desc: '正文字体为仿宋四号',
       expect: structuredClone(fontExpect),
       feeds: ['D1'],
       enabled: true,
@@ -169,16 +174,16 @@ function baseChecks(fontExpect: RubricFontExpect[]): RubricCheck[] {
   ];
 }
 
-/** available_checks：白名单内可一键追加的检查项模板 */
+/** available_checks：可一键追加的自动核对项 */
 const AVAILABLE_CHECKS: RubricAvailableCheck[] = [
   {
     type: 'text_length',
-    label: '正文字数阈值',
-    desc: '按 Word 口径统计正文字数，±15% 死区',
+    label: '正文字数',
+    desc: '统计正文的字数，判断是否达到评分细则要求的字数。',
     default_item: {
       id: 'body_wordcount',
       type: 'text_length',
-      desc: '正文字数 ≥4000',
+      desc: '正文字数不少于 4000 字',
       target: 'body',
       op: '>=',
       value: 4000,
@@ -189,11 +194,11 @@ const AVAILABLE_CHECKS: RubricAvailableCheck[] = [
   {
     type: 'pdf_font_profile',
     label: '正文字体字号',
-    desc: '从 PDF/DOCX 提取正文主体字体与字号，扫描件自动 unknown 不扣分',
+    desc: '读取正文的字体和字号是否符合要求；扫描件读不出文字时不会因此扣分。',
     default_item: {
       id: 'font_profile',
       type: 'pdf_font_profile',
-      desc: '正文字体要求仿宋四号',
+      desc: '正文字体为仿宋四号',
       expect: structuredClone(FONT_EXPECT_BODY),
       feeds: ['D1'],
       enabled: true,
@@ -202,8 +207,16 @@ const AVAILABLE_CHECKS: RubricAvailableCheck[] = [
 ];
 
 const UNMAPPED_BASE: RubricUnmappedRule[] = [
-  { indicator: 'D1', rule: '1 倍行间距', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
-  { indicator: 'D1', rule: '参考文献至少 1 篇英文', reason: '暂无程序硬核校验工具，由 AI 读文把握' },
+  {
+    indicator: 'D1',
+    rule: '1 倍行间距',
+    reason: '系统暂不能自动核对，由 AI 判卷时结合评分标准判断',
+  },
+  {
+    indicator: 'D1',
+    rule: '参考文献至少 1 篇英文',
+    reason: '系统暂不能自动核对，由 AI 判卷时结合评分标准判断',
+  },
 ];
 
 interface RubricRecord {
@@ -280,13 +293,13 @@ function renderHumanMarkdown(
             ? range[0] === range[1]
               ? `${range[0]}`
               : `${range[0]}–${range[1]}`
-            : '未配置';
-          return `| ${band} | ${rangeText} | ${cell(crit[band] ?? '（未填写判据）')} |`;
+            : '未设置';
+          return `| ${band} | ${rangeText} | ${cell(crit[band] ?? '（未填写评分标准）')} |`;
         })
         .join('\n');
       return `### ${ind.code} ${ind.name}（满分 ${ind.full}）
 
-| 档位 | 区间 | 判据原文 |
+| 档位 | 分数范围 | 评分标准原文 |
 |---|---|---|
 ${rows}`;
     })
@@ -296,41 +309,36 @@ ${rows}`;
     ? r.checks
         .map((c) => {
           const params: string[] = [];
-          if (c.type === 'text_length') params.push(`${c.target ?? 'body'} ${c.op ?? '>='} ${c.value ?? '?'}`);
-          if (c.type === 'pdf_font_profile') {
-            const expects = (c.expect ?? [])
-              .map((e) => `${e.role ?? ''} ${e.family ?? ''} ${e.size_pt ?? ''}pt`.trim())
-              .join('；');
-            params.push(expects || '未配置字体参数');
-          }
-          if (c.feeds?.length) params.push(`影响 ${c.feeds.join('、')}`);
-          return `| ${cell(c.desc || c.id)} | ${c.type} | ${enabled(c) ? '启用' : '已停用'} | ${cell(
-            params.join('；'),
-          )} |`;
+          const paramText = checkParamText(c);
+          if (paramText) params.push(paramText);
+          if (c.feeds?.length) params.push(`对应指标 ${c.feeds.join('、')}`);
+          return `| ${cell(c.desc || c.id)} | ${cell(
+            availableCheckLabel(c.type, c.type),
+          )} | ${enabled(c) ? '已开启' : '已关闭'} | ${cell(params.join('；'))} |`;
         })
         .join('\n')
     : '';
 
   const checksBlock = checkRows
-    ? `| 检查项 | 类型 | 状态 | 参数 |
+    ? `| 自动核对项 | 类型 | 状态 | 设置 |
 |---|---|---|---|
 ${checkRows}`
-    : '_本细则未配置程序硬校验项。_';
+    : '_本评分细则没有设置自动核对项。_';
 
   const unmappedBlock =
     unmapped.length > 0
       ? unmapped
           .map((u) => `- **${u.indicator}**：${u.rule} —— ${u.reason}`)
           .join('\n')
-      : '_无未覆盖条款。_';
+      : '_没有需要单独列出的要求。_';
 
   const validationLine = validation.ok
-    ? `通过${validation.warnings.length ? `（${validation.warnings.length} 条提醒）` : ''}`
-    : `未通过（${validation.errors.length} 处错误）`;
+    ? `核对无误${validation.warnings.length ? `（${validation.warnings.length} 条提示）` : ''}`
+    : `还需修改 ${validation.errors.length} 处`;
 
   return `# ${name}
 
-> ${r.event} · ${r.track} · ${r.edition} ｜ 总分 ${r.total} ｜ 细则 ${r.id} ｜ 策略 ${r.policy_ref}
+> ${r.event} · ${r.track} · ${r.edition} ｜ 总分 ${r.total}
 
 ## 一、指标结构
 
@@ -339,19 +347,19 @@ ${checkRows}`
 ${groupRows}
 | **合计** | **${r.total}** |  |
 
-## 二、档位判据
+## 二、各档评分标准
 
 ${criteriaSections}
 
-## 三、程序硬校验（确定性检查）
+## 三、自动核对项
 
 ${checksBlock}
 
-## 四、未覆盖条款（不进入硬校验，由 AI 语义/视觉把握）
+## 四、暂不能自动核对的要求（由 AI 判卷时结合评分标准判断）
 
 ${unmappedBlock}
 
-## 五、校验状态
+## 五、核对结果
 
 ${validationLine}。
 `;
@@ -363,7 +371,7 @@ function validateMockRubric(r: RubricDocumentLite): RubricValidation {
   const s = r.structure;
   const byCode = new Map(s.indicators.map((i) => [i.code, i]));
 
-  if (!Array.isArray(s.bands) || s.bands.length === 0) errors.push('structure.bands 不能为空');
+  if (!Array.isArray(s.bands) || s.bands.length === 0) errors.push('还没有设置任何档位');
 
   let totalSum = 0;
   for (const g of s.groups) {
@@ -373,50 +381,58 @@ function validateMockRubric(r: RubricDocumentLite): RubricValidation {
     for (const code of g.members) {
       const ind = byCode.get(code);
       if (!ind) {
-        errors.push(`${g.code} ${g.name}: 成员指标 ${code} 不存在`);
+        errors.push(`${g.code} ${g.name}: 找不到分项指标 ${code}`);
         skipSum = true;
         continue;
       }
       if (ind.group !== g.code) {
-        errors.push(`${ind.code} ${ind.name}: 所属分组 ${ind.group} 与 ${g.code} 不一致`);
+        errors.push(`${ind.code} ${ind.name}: 不属于一级指标 ${g.code} ${g.name}`);
       }
       sum += ind.full;
     }
     if (!skipSum && sum !== g.full) {
-      errors.push(`${g.code} ${g.name}: 下级加和 ${sum} != full ${g.full}`);
+      errors.push(`${g.code} ${g.name}: 分项合计 ${sum}，与一级指标满分 ${g.full} 不一致`);
     }
   }
   for (const ind of s.indicators) {
     if (!s.groups.some((g) => g.members.includes(ind.code))) {
-      errors.push(`${ind.code} ${ind.name}: 未挂到任何一级指标`);
+      errors.push(`${ind.code} ${ind.name}: 没有归入任何一级指标`);
     }
   }
-  if (totalSum !== r.total) errors.push(`一级指标合计 ${totalSum} != total ${r.total}`);
+  if (totalSum !== r.total) {
+    errors.push(`各一级指标满分合计 ${totalSum}，与总分 ${r.total} 不一致`);
+  }
 
   for (const ind of s.indicators) {
     const ranges: Array<[string, number, number]> = [];
     for (const band of s.bands) {
       const range = ind.bands?.[band];
       if (!Array.isArray(range) || range.length !== 2) {
-        errors.push(`${ind.code} ${ind.name}: 缺少档位「${band}」的区间`);
+        errors.push(`${ind.code} ${ind.name}: 缺少「${band}」这一档的分数范围`);
         continue;
       }
       const [lo, hi] = range;
       if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
-        errors.push(`${ind.code} ${ind.name}: 档位「${band}」区间不是数字`);
+        errors.push(`${ind.code} ${ind.name}: 「${band}」这一档的分数范围不是数字`);
         continue;
       }
       if (s.score_integer && (!Number.isInteger(lo) || !Number.isInteger(hi))) {
-        errors.push(`${ind.code} ${ind.name}: 档位「${band}」区间必须为整数`);
+        errors.push(`${ind.code} ${ind.name}: 「${band}」这一档的分数范围必须是整数`);
       }
-      if (lo > hi) errors.push(`${ind.code} ${ind.name}: 档位「${band}」区间 ${lo}-${hi} 下界大于上界`);
+      if (lo > hi) {
+        errors.push(`${ind.code} ${ind.name}: 「${band}」的分数范围 ${lo}–${hi} 起点大于终点`);
+      }
       if (lo < 0 || hi > ind.full) {
-        errors.push(`${ind.code} ${ind.name}: 档位「${band}」区间 ${lo}-${hi} 超出 0-${ind.full}`);
+        errors.push(
+          `${ind.code} ${ind.name}: 「${band}」的分数范围 ${lo}–${hi} 超出了 0 到 ${ind.full}`,
+        );
       }
       ranges.push([band, lo, hi]);
     }
     for (const key of Object.keys(ind.bands ?? {})) {
-      if (!s.bands.includes(key)) errors.push(`${ind.code} ${ind.name}: 存在未定义的档位「${key}」`);
+      if (!s.bands.includes(key)) {
+        errors.push(`${ind.code} ${ind.name}: 出现了未定义的档位「${key}」`);
+      }
     }
     if (ranges.length === s.bands.length && s.bands.length > 0) {
       const sorted = ranges.slice().sort((a, b) => a[1] - b[1]);
@@ -427,10 +443,12 @@ function validateMockRubric(r: RubricDocumentLite): RubricValidation {
           coverageOk = false;
           if (lo > expect) {
             errors.push(
-              `${ind.code} ${ind.name}: 0-${ind.full} 区间在 ${expect}-${lo - 1} 处有缺口`,
+              `${ind.code} ${ind.name}: 0 到 ${ind.full} 之间缺少 ${expect}–${lo - 1} 这一段`,
             );
           } else {
-            errors.push(`${ind.code} ${ind.name}: 档位「${band}」区间 ${lo}-${hi} 与前档重叠`);
+            errors.push(
+              `${ind.code} ${ind.name}: 「${band}」的分数范围 ${lo}–${hi} 与前一档重叠`,
+            );
           }
           if (hi >= expect) expect = hi + 1;
         } else {
@@ -439,30 +457,30 @@ function validateMockRubric(r: RubricDocumentLite): RubricValidation {
       }
       if (coverageOk && expect - 1 !== ind.full) {
         errors.push(
-          `${ind.code} ${ind.name}: 档位区间未覆盖到满分 ${ind.full}（最高到 ${expect - 1}）`,
+          `${ind.code} ${ind.name}: 最高只到 ${expect - 1}，没有覆盖到满分 ${ind.full}`,
         );
       }
     }
     const crit = r.criteria?.[ind.code];
     if (!crit) {
-      errors.push(`${ind.code} ${ind.name}: 缺少档位判据`);
+      errors.push(`${ind.code} ${ind.name}: 缺少各档评分标准`);
     } else {
       for (const band of s.bands) {
         if (!crit[band] || !crit[band].trim()) {
-          errors.push(`${ind.code} ${ind.name}: 档位「${band}」判据为空`);
+          errors.push(`${ind.code} ${ind.name}: 「${band}」这一档的评分标准为空`);
         }
       }
     }
   }
 
   if (!Array.isArray(r.checks)) {
-    errors.push('checks 必须为数组');
+    errors.push('自动核对项的格式不正确');
   } else {
     for (const c of r.checks) {
-      if (!c.id) errors.push('检查项缺少 id');
-      if (!c.type) errors.push(`检查项 ${c.id || '?'} 缺少 type`);
+      if (!c.id) errors.push('自动核对项缺少编号');
+      if (!c.type) errors.push(`自动核对项「${c.desc || c.id || '?'}」缺少类型`);
       if (c.enabled === false) {
-        warnings.push(`检查项「${c.desc || c.id}」已关闭，不参与硬校验`);
+        warnings.push(`「${c.desc || c.id}」已关闭，不再参与自动核对`);
       }
     }
   }
@@ -690,7 +708,7 @@ export function mockImportRubric(input: {
 export function mockUpdateRubric(id: string, patch: RubricUpdate): RubricDetail {
   const rec = getRec(id);
   if (rec.status !== 'draft') {
-    throw new ApiError('只有待确认（draft）状态的细则可以修改', 400);
+    throw new ApiError('只有待确认的评分细则可以修改', 400);
   }
   if (patch.name !== undefined) rec.name = String(patch.name);
   if (patch.event !== undefined) rec.rubric.event = String(patch.event);
@@ -705,18 +723,18 @@ export function mockUpdateRubric(id: string, patch: RubricUpdate): RubricDetail 
       !Array.isArray(s.groups) ||
       !Array.isArray(s.indicators)
     ) {
-      throw new ApiError('细则结构格式不合法', 400, 'structure 需包含 bands/groups/indicators');
+      throw new ApiError('评分细则的结构格式不正确', 400, '请检查各指标与档位设置');
     }
     rec.rubric.structure = structuredClone(s);
   }
   if (patch.criteria !== undefined) {
     if (typeof patch.criteria !== 'object' || patch.criteria === null || Array.isArray(patch.criteria)) {
-      throw new ApiError('档位判据格式不合法', 400);
+      throw new ApiError('评分标准格式不正确', 400);
     }
     rec.rubric.criteria = structuredClone(patch.criteria);
   }
   if (patch.checks !== undefined) {
-    if (!Array.isArray(patch.checks)) throw new ApiError('checks 必须为数组', 400);
+    if (!Array.isArray(patch.checks)) throw new ApiError('自动核对项的格式不正确', 400);
     rec.rubric.checks = structuredClone(patch.checks);
   }
   rec.updated_at = new Date().toISOString();
@@ -733,14 +751,14 @@ export function mockUpdateRubric(id: string, patch: RubricUpdate): RubricDetail 
 export function mockConfirmRubric(id: string): RubricDetail {
   const rec = getRec(id);
   if (rec.status !== 'draft') {
-    throw new ApiError('只有待确认（draft）状态的细则可以确认入库', 400);
+    throw new ApiError('只有待确认的评分细则可以启用', 400);
   }
   const validation = validateMockRubric(rec.rubric);
   rec.validation = validation;
   if (!validation.ok) {
     const n = validation.errors.length;
     throw new ApiError(
-      `细则校验未通过，共 ${n} 处错误，请修正后再入库`,
+      `还有 ${n} 处需要修改，请修改后再启用`,
       400,
       validation.errors.join('；'),
       validation.errors,
@@ -760,7 +778,7 @@ export function mockConfirmRubric(id: string): RubricDetail {
 export function mockArchiveRubric(id: string, archived: boolean): RubricSummary {
   const rec = getRec(id);
   if (rec.status === 'draft') {
-    throw new ApiError('待确认的草案不能停用或恢复', 400);
+    throw new ApiError('待确认的评分细则不能停用或恢复', 400);
   }
   if (archived && rec.status !== 'active') {
     throw new ApiError('只有已启用的细则可以停用', 400);
@@ -775,10 +793,10 @@ export function mockArchiveRubric(id: string, archived: boolean): RubricSummary 
 
 export function mockDeleteRubric(id: string): RubricDeleteResult {
   const rec = getRec(id);
-  if (rec.source === 'builtin') throw new ApiError('内置细则不可删除', 400);
+  if (rec.source === 'builtin') throw new ApiError('系统自带的评分细则不能删除', 400);
   if (rec.used_batches > 0) {
     throw new ApiError(
-      '该细则已被批次引用，只能停用不能删除',
+      '已有批次在使用这份评分细则，不能删除；可以停用',
       400,
       `used_batches=${rec.used_batches}`,
     );

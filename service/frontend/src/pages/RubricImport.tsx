@@ -59,13 +59,13 @@ export function RubricImportPage() {
           if (p >= 100) setPhase('parse');
         },
       );
-      message.success('已生成待确认草案，请核对后确认入库');
+      message.success('已整理完成，请核对后启用');
       navigate(`/rubrics/${res.meta.id}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiError) {
         setError(e.detail ? `${e.message}：${e.detail}` : e.message);
       } else {
-        setError('导入失败，请稍后重试');
+        setError('上传失败，请稍后重试');
       }
       setPhase(null);
     } finally {
@@ -78,8 +78,8 @@ export function RubricImportPage() {
       <PageHeader
         back={{ to: '/rubrics', label: '返回评分细则' }}
         eyebrow="评分细则"
-        title="导入评分细则 PDF"
-        sub="上传赛区的技术报告评分细则。解析通常 10–30 秒（扫描件可能更久）；完成后停在待确认页，核对通过才入库。"
+        title="上传评分细则 PDF"
+        sub="上传赛区的技术报告评分细则。识别整理通常需要 10–30 秒（扫描件可能更久）；完成后停在确认页，核对无误后才能启用。"
       />
 
       <div className="new-grid">
@@ -101,7 +101,7 @@ export function RubricImportPage() {
                   拖入评分细则 PDF，或 <span>点击选择</span>
                 </span>
               }
-              hint="单文件只放一套技术报告评分细则；优先文字层 PDF，扫描件会自动走视觉通道"
+              hint="一个文件只放一套技术报告评分细则；最好上传可以直接复制文字的 PDF，扫描件也能识别"
             />
           </div>
 
@@ -166,7 +166,7 @@ export function RubricImportPage() {
             <Alert
               type="error"
               showIcon
-              message="导入没有成功"
+              message="上传没有成功"
               description={error}
               style={{ marginTop: 18, borderRadius: 10 }}
             />
@@ -178,10 +178,10 @@ export function RubricImportPage() {
                 <span>
                   {phase === 'upload'
                     ? '正在上传评分细则 PDF'
-                    : '正在解析细则 PDF（约 10–30 秒，扫描件可能略长）'}
+                    : '正在识别评分细则（约 10–30 秒，扫描件可能略长）'}
                 </span>
                 <span className="num mono" style={{ color: '#5b6472' }}>
-                  {phase === 'parse' ? '解析中…' : `${pct}%`}
+                  {phase === 'parse' ? '正在识别…' : `${pct}%`}
                 </span>
               </div>
               <div className="upload-bar">
@@ -197,8 +197,8 @@ export function RubricImportPage() {
               </div>
               <div className="form-hint">
                 {phase === 'parse'
-                  ? '正在调用模型抽取结构与检查项，并跑满分加和 / 档位区间 / 白名单硬校验。请不要重复提交。'
-                  : '上传完成后进入解析；解析期间请保持页面打开，完成后会自动跳到确认页。'}
+                  ? '正在识别指标、分值和可自动核对的项目，并检查分值合计、总分和各档分数范围。请稍候，不要重复提交。'
+                  : '上传完成后会自动识别；请保持页面打开，完成后会跳到确认页。'}
               </div>
             </div>
           )}
@@ -221,47 +221,46 @@ export function RubricImportPage() {
               disabled={!pdf}
               onClick={() => void submit()}
             >
-              {submitting ? '解析中…' : '上传并解析'}
+              {submitting ? '正在识别…' : '上传并识别'}
             </Button>
             <span className="small faint">
-              解析只生成待确认草案；不入库、不锁定，也不会被批次选用。
+              识别后只会生成一份待确认的评分细则；不会立即启用，也不会被批次选用。
             </span>
           </div>
         </div>
 
         <div>
           <div className="card side-note">
-            <h3>导入后会发生什么</h3>
+            <h3>上传后会发生什么</h3>
             <ul className="note-list">
               <li>
                 <span className="n">1</span>
-                <span>提取文字与表格；没有文字层的扫描件自动切页面视觉兜底。</span>
+                <span>读取 PDF 里的文字和表格；扫描件没有文字层时，会自动按图片识别。</span>
               </li>
               <li>
                 <span className="n">2</span>
                 <span>
-                  注入<b>已实现的硬校验白名单</b>，只抽取能程序核验的条款（正文
-                  字数、正文字体字号）。
+                  只挑出系统能自动核对的要求（目前支持：正文字数、正文字体字号）。
                 </span>
               </li>
               <li>
                 <span className="n">3</span>
                 <span>
-                  运行硬校验：一级满分 = 下级加和、总分一致、档位区间连续覆盖
-                  [0, 满分]。
+                  自动检查：各分项合计是否等于一级指标满分、总分是否一致、各档分数范围是否连续覆盖
+                  0 到满分。
                 </span>
               </li>
               <li>
                 <span className="n">4</span>
                 <span>
-                  停在待确认页由老师核对、轻纠偏后确认入库；
-                  <b>入库前不会被任何批次选用</b>。
+                  停在确认页供您核对、修改；
+                  <b>确认启用后才能用于新建批次</b>。
                 </span>
               </li>
             </ul>
             <div className="quote-box">
-              未命中的客观条款不会被编造成检查项，而是原样写进判据，并在确认页的
-              <b>「未覆盖条款」</b>中如实向老师披露。
+              系统暂时不能自动核对的要求，不会强行当成自动核对项，而是保留在评分标准里，
+              并在确认页单独列出。
             </div>
           </div>
 
@@ -273,10 +272,10 @@ export function RubricImportPage() {
             <div className="quote-box">
               <div>· 两级指标：一级指标下含若干二级指标，组数/项数不限</div>
               <div>· 统一档位：同一份细则共用一套档位名（如 优/良/中/差）</div>
-              <div>· 闭区间连续：各档完整覆盖 [0, 满分]，无空洞、无重叠</div>
-              <div>· 整数分；一级满分 = 下级加和；总分 = 一级合计</div>
-              <div>· 单文件单细则，≤ 20 页、≤ 20 MB</div>
-              <div>· 优先文字层 PDF（Word / WPS 直接导出）</div>
+              <div>· 各档分数范围连续完整，合起来正好覆盖 0 到满分</div>
+              <div>· 分数为整数；各分项合计等于一级指标满分；各一级指标合计等于总分</div>
+              <div>· 一个文件只放一套评分细则，不超过 20 页、20 MB</div>
+              <div>· 最好上传可直接复制文字的 PDF（如从 Word / WPS 直接导出）</div>
             </div>
             <div className="form-hint" style={{ marginTop: 10 }}>
               <Link to="/rubrics">先去看看已有评分细则</Link>

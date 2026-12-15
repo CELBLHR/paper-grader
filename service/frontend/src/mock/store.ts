@@ -164,7 +164,7 @@ export function mockConfirm(id: string, overrides: Record<string, string>): Conf
       steps: null,
       usd: null,
       secs: null,
-      error: '名单内有、压缩包内未找到该队报告目录',
+      error: '名单里有这支队伍，但压缩包里没找到报告文件夹',
     });
   }
   // 没有候选的队伍同样进人工队列（真实后端按 missing 落库）
@@ -181,7 +181,7 @@ export function mockConfirm(id: string, overrides: Record<string, string>): Conf
       steps: null,
       usd: null,
       secs: null,
-      error: '未找到可批改的技术报告，需参赛队补交',
+      error: '没有找到可批改的技术报告，需要参赛队补交',
     });
   }
 

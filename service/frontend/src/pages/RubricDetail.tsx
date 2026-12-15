@@ -39,6 +39,7 @@ import type {
 import { api, ApiError, fileUrl, getSource } from '../api';
 import { fmtTime } from '../lib/format';
 import { RUBRIC_SOURCE, rubricStatusMeta } from '../lib/status';
+import { availableCheckDesc, availableCheckLabel, checkParamText } from '../lib/teacherCopy';
 import { PageHeader } from '../components/PageHeader';
 import { Pill } from '../components/Pill';
 import { MarkdownDoc } from '../components/MarkdownDoc';
@@ -75,24 +76,6 @@ function errText(e: unknown): string {
   if (e instanceof ApiError) return e.detail ? `${e.message}：${e.detail}` : e.message;
   if (e instanceof Error) return e.message;
   return '操作失败，请稍后重试';
-}
-
-function checkParamText(c: RubricCheck): string {
-  if (c.type === 'text_length') {
-    return `${c.target ?? 'body'} ${c.op ?? '>='} ${c.value ?? '?'} 字`;
-  }
-  if (c.type === 'pdf_font_profile') {
-    const expects = (c.expect ?? []).map(
-      (e) =>
-        `${e.role ?? 'body'}：${e.family ?? '?'} ${e.size_pt ?? '?'}pt${
-          e.label ? `（${e.label}）` : ''
-        }`,
-    );
-    return expects.length ? `期望 ${expects.join('；')}` : '未配置期望字体';
-  }
-  return [c.target, c.op, c.value]
-    .filter((x) => x !== undefined && x !== null && x !== '')
-    .join(' ');
 }
 
 function codeMentioned(errors: string[], code: string): boolean {
@@ -375,7 +358,7 @@ export function RubricDetailPage() {
       const res = await api.confirmRubric(rid);
       hydrate(res, true);
       void qc.invalidateQueries({ queryKey: ['rubrics'] });
-      message.success('已确认入库并锁定');
+      message.success('已启用，内容不可修改');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       if (e instanceof ApiError && e.errors?.length) {
@@ -408,7 +391,7 @@ export function RubricDetailPage() {
     modal.confirm({
       title: archived ? `停用「${meta.name}」？` : `恢复启用「${meta.name}」？`,
       content: archived
-        ? '停用后新建批次不能再选它；历史批次仍可正常查看与校验，随时可以恢复启用。'
+        ? '停用后新建批次不能再选它；历史批次仍可正常查看和使用，随时可以恢复启用。'
         : '恢复后它会重新出现在新建批次的评分细则下拉框中。',
       okText: archived ? '停用' : '恢复启用',
       cancelText: '取消',
@@ -433,7 +416,7 @@ export function RubricDetailPage() {
     if (!meta) return;
     modal.confirm({
       title: `删除评分细则「${meta.name}」？`,
-      content: '删除后不可恢复，草案、标准化结果与原始 PDF 都会被清理。',
+      content: '删除后无法恢复，这份评分细则和上传的 PDF 会一并删除。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -488,9 +471,9 @@ export function RubricDetailPage() {
   const stMeta = rubricStatusMeta(status);
   const deleteReason =
     meta.source === 'builtin'
-      ? '内置细则不可删除'
+      ? '系统自带的评分细则不能删除'
       : meta.used_batches > 0
-        ? `已被 ${meta.used_batches} 个批次引用，只能停用不能删除`
+        ? `已有 ${meta.used_batches} 个批次在使用，不能删除；可以停用`
         : '';
   const canConfirm =
     status === 'draft' && Boolean(validation?.ok) && !dirty && !saving && !saveError;
@@ -522,7 +505,7 @@ export function RubricDetailPage() {
             disabled={!dirty || saving}
             onClick={() => void saveNow()}
           >
-            保存并校验
+            保存
           </Button>
         </>
       )}
@@ -561,11 +544,7 @@ export function RubricDetailPage() {
     <>
       <PageHeader
         back={{ to: '/rubrics', label: '返回评分细则' }}
-        eyebrow={
-          <>
-            评分细则 <span className="sep">/</span> <span className="mono">{rid}</span>
-          </>
-        }
+        eyebrow="评分细则"
         title={
           <>
             {form.name || meta.name}
@@ -574,7 +553,7 @@ export function RubricDetailPage() {
         }
         sub={
           <>
-            <span>{RUBRIC_SOURCE[meta.source]}</span>
+            <span>来源：{RUBRIC_SOURCE[meta.source]}</span>
             <span className="sep">·</span>
             <span>总分 {form.total}</span>
             <span className="sep">·</span>
@@ -583,10 +562,10 @@ export function RubricDetailPage() {
             <span>{form.structure.indicators.length} 个二级指标</span>
             <span className="sep">·</span>
             <span title={fmtTime(meta.updated_at)}>更新于 {fmtTime(meta.updated_at)}</span>
-            {meta.source_file && (
+            {meta.source === 'imported' && meta.source_file && (
               <>
                 <span className="sep">·</span>
-                <span>原文件 {meta.source_file}</span>
+                <span>文件 {meta.source_file}</span>
               </>
             )}
           </>
@@ -598,10 +577,10 @@ export function RubricDetailPage() {
         <div className="reconcile warn">
           <InfoCircleOutlined className="ri" />
           <div>
-            <b>待确认草案</b>：可以轻量纠偏（元信息、分值、档位区间、判据、检查项开关），
-            保存时由服务端自动重跑硬校验。
+            <b>待确认</b>：可以修改基本信息、分值、各档分数范围和评分标准原文，也可以打开或关闭自动核对项；
+            修改后系统会自动检查。
             <div style={{ fontSize: 12, marginTop: 2, opacity: 0.85 }}>
-              校验全部通过后才能确认入库；入库前不会被任何批次选用。
+              所有项目通过后才能启用；启用前不会出现在新建批次的评分细则选项中。
             </div>
           </div>
         </div>
@@ -610,9 +589,9 @@ export function RubricDetailPage() {
         <div className="reconcile ok">
           <CheckCircleFilled className="ri" />
           <div>
-            <b>已启用并永久锁定</b>：内容不可修改，可被新建批次选用。
+            <b>已启用</b>：内容不能再修改，新建批次时可以选择这份评分细则。
             <div style={{ fontSize: 12, marginTop: 2, opacity: 0.85 }}>
-              如需调整口径，请导入新细则生成新 ID，再把本细则停用；历史批次仍可复现。
+              如需调整评分标准，请重新上传一份新的评分细则；旧的可以停用，已批阅的历史批次不受影响。
             </div>
           </div>
         </div>
@@ -621,19 +600,19 @@ export function RubricDetailPage() {
         <div className="reconcile warn">
           <StopOutlined className="ri" />
           <div>
-            <b>已停用</b>：新建批次不再可选；历史批次仍可正常查看与校验，可随时恢复启用。
+            <b>已停用</b>：新建批次时不能再选择它；已批阅的历史批次仍可查看，随时可以恢复启用。
           </div>
         </div>
       )}
 
       <div className="rubric-layout">
         <div className="rubric-main">
-          {/* 元信息 */}
+          {/* 基本信息 */}
           <div className="card card-pad">
             <div className="card-title" style={{ marginBottom: 14 }}>
-              元信息
+              基本信息
               <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                只改名称与归属；ID、来源、状态、策略由系统维护
+                可以修改名称、赛事、赛道、届次和总分；编号与来源由系统自动记录
               </span>
             </div>
             <div className="form-grid-2">
@@ -685,10 +664,12 @@ export function RubricDetailPage() {
                 />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
-                <div className="form-label">系统字段</div>
+                <div className="form-label">其他信息</div>
                 <div className="form-hint" style={{ marginTop: 8 }}>
-                  <span className="mono">{rid}</span> · 来源 {RUBRIC_SOURCE[meta.source]} · 策略{' '}
-                  {meta.policy_id} · 已被 {meta.used_batches} 个批次使用
+                  来源：{RUBRIC_SOURCE[meta.source]} ·{' '}
+                  {meta.used_batches > 0
+                    ? `已有 ${meta.used_batches} 个批次使用`
+                    : '尚未用于批次'}
                 </div>
               </div>
             </div>
@@ -702,7 +683,7 @@ export function RubricDetailPage() {
                 {form.structure.groups.length} 一级 / {form.structure.indicators.length} 二级
               </span>
               <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                不增删指标树；可改满分、档位区间、判据原文与一级指标满分
+                可调整每个指标的分值、各档分数范围和评分标准原文；指标项本身不能增删
               </span>
               <Button size="small" style={{ marginLeft: 'auto' }} onClick={toggleAll}>
                 {openKeys.length >= allCodes.length ? '收起全部' : '展开全部'}
@@ -743,7 +724,7 @@ export function RubricDetailPage() {
                             onChange={(v) => updateIndicatorFull(ind.code, numOrZero(v))}
                           />
                           <span className="form-hint" style={{ marginTop: 0 }}>
-                            调整后需保证与档位上限、一级指标加和一致。
+                            调整后系统会自动检查分值是否对得上。
                           </span>
                         </div>
                         {form.structure.bands.map((band) => {
@@ -775,7 +756,7 @@ export function RubricDetailPage() {
                                 disabled={readOnly}
                                 autoSize={{ minRows: 2, maxRows: 6 }}
                                 onChange={(e) => updateCriterion(ind.code, band, e.target.value)}
-                                placeholder="该档位的判据原文"
+                                placeholder="这一档的评分标准"
                               />
                             </div>
                           );
@@ -796,7 +777,7 @@ export function RubricDetailPage() {
                       className={`group-sum ${sum !== g.full ? 'bad' : ''}`}
                       style={{ marginLeft: 'auto' }}
                     >
-                      <span>下级加和 {sum} / 满分</span>
+                      <span>分项合计 {sum} / 满分</span>
                       <InputNumber
                         size="small"
                         min={0}
@@ -828,18 +809,18 @@ export function RubricDetailPage() {
           {/* 检查项 */}
           <div className="card card-pad section-gap">
             <div className="card-title" style={{ marginBottom: 14 }}>
-              程序硬校验
+              自动核对
               <span className="count">
-                {enabledCount} 启用 / {form.checks.length} 项
+                已开启 {enabledCount} / 共 {form.checks.length} 项
               </span>
               <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                关闭的检查项保留参数，只是不参与硬校验；不会从 checks 数组删除
+                关闭后原来的设置会保留，随时可以重新打开；关闭的项目不再参与自动核对
               </span>
             </div>
 
             {form.checks.length === 0 && (
               <div className="form-hint" style={{ marginTop: 0 }}>
-                本细则还没有配置程序硬校验项。可从下方白名单追加。
+                还没有自动核对项，可以从下方添加。
               </div>
             )}
 
@@ -855,17 +836,14 @@ export function RubricDetailPage() {
                       onChange={(v) => toggleCheck(index, v)}
                     />
                     <div className="check-main">
-                      <div className="check-title">
-                        {c.desc || c.id}
-                        <span className="check-type mono">{c.type}</span>
-                      </div>
+                      <div className="check-title">{c.desc || c.id}</div>
                       <div className="check-sub">
                         {checkParamText(c)}
-                        {c.feeds?.length ? ` · 影响 ${c.feeds.join('、')}` : ''}
-                        {!on ? ' · 已关闭（参数保留）' : ''}
+                        {c.feeds?.length ? ` · 对应指标 ${c.feeds.join('、')}` : ''}
+                        {!on ? ' · 已关闭（设置保留）' : ''}
                       </div>
                     </div>
-                    <Pill tone={on ? 'ok' : 'neutral'}>{on ? '启用' : '已关闭'}</Pill>
+                    <Pill tone={on ? 'ok' : 'neutral'}>{on ? '已开启' : '已关闭'}</Pill>
                   </div>
                 );
               })}
@@ -873,17 +851,16 @@ export function RubricDetailPage() {
 
             {availableChecks.length > 0 && (
               <div className="avail-checks">
-                <div className="avail-title">可用检查项（白名单）</div>
+                <div className="avail-title">可添加的自动核对项</div>
                 {availableChecks.map((a) => {
                   const present = form.checks.some((c) => c.id === a.default_item.id);
                   return (
                     <div className="avail-row" key={`${a.type}-${a.default_item.id}`}>
                       <div style={{ minWidth: 0 }}>
                         <div className="check-title">
-                          {a.label}
-                          <span className="check-type mono">{a.type}</span>
+                          {availableCheckLabel(a.type, a.label)}
                         </div>
-                        <div className="check-sub">{a.desc}</div>
+                        <div className="check-sub">{availableCheckDesc(a.type, a.desc)}</div>
                       </div>
                       <Button
                         size="small"
@@ -900,23 +877,23 @@ export function RubricDetailPage() {
             )}
 
             <div className="form-hint">
-              白名单只包含系统已实现的确定性检查（第一期：正文字数、正文字体字号）。
-              未实现的条款不会出现在这里，而是如实列在下方「未覆盖条款」。
+              系统目前支持自动核对：正文字数、正文字体字号。其他要求由 AI 判卷时结合评分标准判断，
+              并在下方单独列出。
             </div>
           </div>
 
           {/* 未覆盖条款 */}
           <div className="card card-pad section-gap">
             <div className="card-title" style={{ marginBottom: 14 }}>
-              未覆盖条款
+              暂不能自动核对的要求
               <span className="count">{unmapped.length}</span>
               <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                不进入程序硬校验，由 AI 结合判据原文把握
+                这些要求不参与自动核对，由 AI 判卷时结合评分标准判断
               </span>
             </div>
             {unmapped.length === 0 ? (
               <div className="form-hint" style={{ marginTop: 0 }}>
-                这份细则没有需要披露的未覆盖条款。
+                没有需要单独列出的要求。
               </div>
             ) : (
               <div className="unmapped-list">
@@ -944,10 +921,10 @@ export function RubricDetailPage() {
                 {validation
                   ? validation.ok
                     ? status === 'draft'
-                      ? '校验通过，可以确认入库'
-                      : '校验通过'
-                    : `校验未通过 · ${validation.errors.length} 处错误`
-                  : '校验结果加载中…'}
+                      ? '核对无误，可以启用'
+                      : '核对无误'
+                    : `还需修改 ${validation.errors.length} 处`
+                  : '正在核对…'}
               </div>
               {validation && !validation.ok && validation.errors.length > 0 && (
                 <ul className="vlist">
@@ -958,7 +935,7 @@ export function RubricDetailPage() {
               )}
               {validation && validation.warnings.length > 0 && (
                 <div className="vwarn">
-                  <div className="vwarn-title">提醒（不阻断入库）</div>
+                  <div className="vwarn-title">提示（不影响启用）</div>
                   <ul className="vlist">
                     {validation.warnings.map((w) => (
                       <li key={w}>{w}</li>
@@ -973,21 +950,21 @@ export function RubricDetailPage() {
             >
               {readOnly
                 ? status === 'active'
-                  ? '已启用，内容已锁定'
-                  : '已停用，只读'
+                  ? '已启用，内容不可修改'
+                  : '已停用，不能修改'
                 : saveError
                   ? `保存失败：${saveError}`
                   : saving
-                    ? '保存并校验中…'
+                    ? '正在保存…'
                     : dirty
-                      ? '有未保存修改，稍后自动保存…'
+                      ? '有修改尚未保存，稍后自动保存…'
                       : lastSavedAt
-                        ? `已保存并校验 · ${fmtTime(lastSavedAt)}`
+                        ? `已保存 · ${fmtTime(lastSavedAt)}`
                         : '尚未保存'}
             </div>
             {!readOnly && (
               <div className="form-hint">
-                校验结果以服务端返回为准：保存后刷新；错误清空前不能确认入库。
+                修改后系统会自动保存并重新核对；全部通过后才能启用。
               </div>
             )}
           </div>
@@ -1018,9 +995,9 @@ export function RubricDetailPage() {
                     isMock ? (
                       <div>
                         <div className="form-hint" style={{ marginTop: 0 }}>
-                          演示模式不内嵌 PDF；真实后端会在这里显示原始评分细则 PDF。
+                          演示模式下不显示 PDF 预览；正式环境会在这里显示原始评分细则 PDF。
                         </div>
-                        <Tooltip title="演示模式没有真实 PDF 文件">
+                        <Tooltip title="演示模式下没有 PDF 文件">
                           <span>
                             <Button size="small" disabled>
                               在新窗口打开原 PDF
@@ -1049,7 +1026,7 @@ export function RubricDetailPage() {
                     )
                   ) : (
                     <div className="form-hint" style={{ marginTop: 0 }}>
-                      这份细则没有原始 PDF（内置基准细则随代码发布）。
+                      这是系统自带的评分细则，没有上传的原始 PDF。
                     </div>
                   ),
                 },
@@ -1066,24 +1043,24 @@ export function RubricDetailPage() {
             · 总分 <b>{form.total}</b>
             <div className="faint small">
               {!validation?.ok
-                ? '修正全部校验错误后才能确认入库。'
+                ? '处理完所有需要修改的项目后才能启用。'
                 : dirty || saving
-                  ? '正在保存修改，保存完成后才能确认。'
+                  ? '正在保存修改，保存完成后才能启用。'
                   : saveError
                     ? '上次保存失败，请先保存成功。'
-                    : '确认后内容永久锁定、不可修改；只有已启用的细则可被新建批次选用。'}
+                    : '启用后内容不可修改，新建批次时即可选用。'}
             </div>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
             {dirty && !saving && (
               <Button size="large" onClick={() => void saveNow()}>
-                保存并校验
+                保存
               </Button>
             )}
             <Tooltip
               title={
                 !validation?.ok
-                  ? '校验未通过，修正后再入库'
+                  ? '还有内容需要修改'
                   : dirty || saving
                     ? '修改正在保存'
                     : saveError
@@ -1100,7 +1077,7 @@ export function RubricDetailPage() {
                   disabled={!canConfirm}
                   onClick={() => void handleConfirm()}
                 >
-                  确认入库
+                  确认启用
                 </Button>
               </span>
             </Tooltip>

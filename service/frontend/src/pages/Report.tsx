@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import type { Team } from '../types';
 import { api, fileUrl, getSource } from '../api';
-import { extractToc, fmtScore, fmtSecs, fmtTokens, fmtUSD } from '../lib/format';
+import { extractToc, fmtScore, fmtSecs } from '../lib/format';
 import { fontMeta, hasScore, teamStatusMeta, verifyMeta } from '../lib/status';
 import { PageHeader } from '../components/PageHeader';
 import { Pill } from '../components/Pill';
@@ -19,7 +19,7 @@ import { MarkdownDoc } from '../components/MarkdownDoc';
 
 function openPdf(bid: string, code: string, dl: boolean, notify: (m: string) => void) {
   if (getSource() === 'mock') {
-    notify('演示模式：真实后端会返回该篇的 PDF 流');
+    notify('演示模式：正式环境会返回这篇报告的 PDF');
     return;
   }
   const a = document.createElement('a');
@@ -50,7 +50,7 @@ function MetaStrip({ team }: { team: Team }) {
         </div>
       </div>
       <div className="meta-cell">
-        <div className="meta-k">硬校验</div>
+        <div className="meta-k">自动核对</div>
         <div className="meta-v">
           {team.verify ? (
             <Pill tone={verify.tone} dot={false}>
@@ -62,11 +62,15 @@ function MetaStrip({ team }: { team: Team }) {
         </div>
       </div>
       <div className="meta-cell">
-        <div className="meta-k">字体核验</div>
+        <div className="meta-k">字体字号</div>
         <div className="meta-v">
           {team.font_status ? (
             <Tooltip
-              title={team.font_status === 'unknown' ? 'PDF 无文字层，无法核验；按规则不扣分' : undefined}
+              title={
+                team.font_status === 'unknown'
+                  ? '扫描件没有可读取的文字，无法核对字体；不会因此扣分'
+                  : undefined
+              }
             >
               <span>
                 <Pill tone={font.tone} dot={false}>
@@ -78,18 +82,6 @@ function MetaStrip({ team }: { team: Team }) {
             <span className="faint">—</span>
           )}
         </div>
-      </div>
-      <div className="meta-cell">
-        <div className="meta-k">步数</div>
-        <div className="meta-v">{team.steps ?? '—'}</div>
-      </div>
-      <div className="meta-cell">
-        <div className="meta-k">token</div>
-        <div className="meta-v">{fmtTokens(team.tokens)}</div>
-      </div>
-      <div className="meta-cell">
-        <div className="meta-k">费用</div>
-        <div className="meta-v">{fmtUSD(team.usd)}</div>
       </div>
       <div className="meta-cell">
         <div className="meta-k">耗时</div>
@@ -157,15 +149,7 @@ export function ReportPage() {
             {meta && <Pill tone={meta.tone}>{meta.label}</Pill>}
           </>
         }
-        sub={
-          <>
-            <span>报告在线预览</span>
-            <span className="sep" style={{ color: '#d3d7dd' }}>
-              ·
-            </span>
-            <span>Markdown 渲染，表格与引页原样保留</span>
-          </>
-        }
+        sub={<span>评分报告在线预览</span>}
         actions={
           <>
             {data?.has_pdf && (
@@ -189,7 +173,7 @@ export function ReportPage() {
               icon={<FileExcelOutlined />}
               onClick={() => {
                 if (getSource() === 'mock') {
-                  message.info('演示模式：真实后端会导出本批汇总表');
+                  message.info('演示模式：正式环境会导出本批汇总表');
                   return;
                 }
                 const a = document.createElement('a');
@@ -218,22 +202,6 @@ export function ReportPage() {
         <div className="report-layout">
           <div className="card doc-card">
             <MarkdownDoc markdown={markdown} />
-            {data?.run_dir && (
-              <div
-                className="mono small faint"
-                style={{
-                  marginTop: 28,
-                  paddingTop: 14,
-                  borderTop: '1px solid #eef0f3',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-                title={data.run_dir}
-              >
-                归档位置：{data.run_dir}
-              </div>
-            )}
           </div>
 
           {toc.length > 0 && (
@@ -265,8 +233,8 @@ export function ReportPage() {
               desc={
                 team.error ??
                 (hasScore(team)
-                  ? '报告文件未找到（可能尚未归档或已被清理）。'
-                  : '该队还没有出分，出分后这里会显示可复核的 Markdown 报告。')
+                  ? '报告文件未找到（可能还没生成或已被清理）。'
+                  : '该队还没有批改结果，出分后会显示评分报告。')
               }
               action={
                 <span style={{ display: 'inline-flex', gap: 10 }}>

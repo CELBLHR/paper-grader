@@ -52,8 +52,8 @@ export function LoginPage() {
             变成一份<em>能复核</em>的成绩单。
           </h1>
           <p>
-            上传安装包与队号名单，系统识别每队的主报告，逐篇批改并做三道硬校验，
-            最后产出可追溯的评分报告、汇总表与打包文件。
+            上传安装包与队号名单，系统识别每队的主报告，逐篇批改并完成三道自动核对，
+            最后生成可复核的评分报告、汇总表和全部报告打包文件。
           </p>
 
           <div className="login-steps">
@@ -61,21 +61,21 @@ export function LoginPage() {
               <span className="idx">01</span>
               <div>
                 <b>上传与识别</b>
-                <span>只读压缩包目录，不解压</span>
+                <span>只查看压缩包清单，不解压整包</span>
               </div>
             </div>
             <div className="login-step">
               <span className="idx">02</span>
               <div>
                 <b>人工确认</b>
-                <span>唯一决策点，可改选主报告</span>
+                <span>唯一需要人工确认的一步，可改选主报告</span>
               </div>
             </div>
             <div className="login-step">
               <span className="idx">03</span>
               <div>
                 <b>批改与导出</b>
-                <span>后台运行，可离开页面</span>
+                <span>批改期间可以离开页面</span>
               </div>
             </div>
           </div>
@@ -110,7 +110,7 @@ export function LoginPage() {
           </div>
           <div className="sheet-score">
             <b>60</b>
-            <span>/ 100 · 硬校验通过</span>
+            <span>/ 100 · 自动核对通过</span>
           </div>
         </div>
       </section>
@@ -171,7 +171,7 @@ export function LoginPage() {
             {isMock ? (
               <>
                 <span style={{ flex: 1 }}>
-                  演示口令 <code>demo2026</code>　·　当前为演示数据模式
+                  演示口令 <code>demo2026</code>　·　当前为演示模式
                 </span>
                 <Button
                   type="link"
@@ -183,13 +183,12 @@ export function LoginPage() {
                 </Button>
               </>
             ) : (
-              <span>真实后端模式 · 口令由赛事负责人发放</span>
+              <span>口令由赛事负责人发放</span>
             )}
           </div>
 
           <div className="login-foot">
-            <span>会话有效期 12 小时</span>
-            <span>接口版本 2026-12</span>
+            <span>登录状态保留 12 小时</span>
           </div>
         </div>
       </section>

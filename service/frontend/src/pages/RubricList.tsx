@@ -26,10 +26,10 @@ function matches(r: RubricSummary, filter: Filter): boolean {
   return filter === 'all' ? true : r.status === filter;
 }
 
-/** 删除红线：内置不可删；被任意批次引用不可删（只能停用） */
+/** 删除限制：系统自带的不可删；已被批次使用的不可删（只能停用） */
 function deleteBlockReason(r: RubricSummary): string {
-  if (r.source === 'builtin') return '内置细则不可删除';
-  if (r.used_batches > 0) return `已被 ${r.used_batches} 个批次引用，只能停用不能删除`;
+  if (r.source === 'builtin') return '系统自带的评分细则不能删除';
+  if (r.used_batches > 0) return `已有 ${r.used_batches} 个批次在使用，不能删除；可以停用`;
   return '';
 }
 
@@ -59,7 +59,7 @@ export function RubricListPage() {
     modal.confirm({
       title: archived ? `停用「${r.name}」？` : `恢复启用「${r.name}」？`,
       content: archived
-        ? '停用后新建批次不能再选它；历史批次仍可正常查看与校验，随时可以恢复启用。'
+        ? '停用后新建批次不能再选它；历史批次仍可正常查看和使用，随时可以恢复启用。'
         : '恢复后它会重新出现在新建批次的评分细则下拉框中。',
       okText: archived ? '停用' : '恢复启用',
       cancelText: '取消',
@@ -79,7 +79,7 @@ export function RubricListPage() {
   const remove = (r: RubricSummary) => {
     modal.confirm({
       title: `删除评分细则「${r.name}」？`,
-      content: '删除后不可恢复，草案与原始 PDF 都会被清理。',
+      content: '删除后无法恢复，这份评分细则和上传的 PDF 会一并删除。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -110,8 +110,8 @@ export function RubricListPage() {
             {r.name}
           </Link>
           <div className="cell-sub">
-            <span className="mono">{r.id}</span> · {RUBRIC_SOURCE[r.source]}
-            {r.source_file ? ` · ${truncate(r.source_file, 20)}` : ''}
+            {RUBRIC_SOURCE[r.source]}
+            {r.source === 'imported' && r.source_file ? ` · ${truncate(r.source_file, 24)}` : ''}
           </div>
         </div>
       ),
@@ -133,18 +133,18 @@ export function RubricListPage() {
       render: (n: number) => <span className="score-value">{n}</span>,
     },
     {
-      title: '校验',
+      title: '核对',
       dataIndex: 'valid',
       width: 88,
       render: (valid: boolean) =>
-        valid ? <Pill tone="ok">通过</Pill> : <Pill tone="bad">有错误</Pill>,
+        valid ? <Pill tone="ok">无误</Pill> : <Pill tone="bad">需修改</Pill>,
     },
     {
-      title: '已启用的硬校验',
+      title: '已开启的自动核对',
       dataIndex: 'checks_summary',
       width: 210,
       render: (list: string[]) => {
-        if (!list?.length) return <span className="faint small">未配置</span>;
+        if (!list?.length) return <span className="faint small">无</span>;
         return (
           <Tooltip
             title={
@@ -168,12 +168,12 @@ export function RubricListPage() {
       },
     },
     {
-      title: '使用批次',
+      title: '用于批次',
       dataIndex: 'used_batches',
       width: 84,
       render: (n: number) =>
         n > 0 ? (
-          <Tooltip title={`已被 ${n} 个批次引用`}>
+          <Tooltip title={`已有 ${n} 个批次在使用`}>
             <span className="num">{n}</span>
           </Tooltip>
         ) : (
@@ -209,7 +209,7 @@ export function RubricListPage() {
           >
             <Link to={`/rubrics/${r.id}`}>
               <Button size="small" type={r.status === 'draft' ? 'primary' : 'default'} ghost={r.status === 'draft'}>
-                {r.status === 'draft' ? '去确认' : '查看'}
+                {r.status === 'draft' ? '去核对' : '查看'}
               </Button>
             </Link>
             {r.status === 'active' && (
@@ -253,9 +253,9 @@ export function RubricListPage() {
   return (
     <>
       <PageHeader
-        eyebrow="配置"
+        eyebrow="评分标准"
         title="评分细则"
-        sub="导入评分细则 PDF，核对后确认入库；只有「已启用」的细则会出现在新建批次的下拉框中。"
+        sub="上传评分细则 PDF，核对后即可启用；只有已启用的评分细则才能在新批次中选用。"
         actions={
           <>
             <Button
@@ -267,7 +267,7 @@ export function RubricListPage() {
             </Button>
             <Link to="/rubrics/import">
               <Button type="primary" icon={<ImportOutlined />}>
-                导入细则 PDF
+                上传细则 PDF
               </Button>
             </Link>
           </>
@@ -275,7 +275,7 @@ export function RubricListPage() {
       />
 
       <div className="stat-grid">
-        <StatTile label="细则总数" value={counts.all} hint="内置基准 + 用户导入" />
+        <StatTile label="细则总数" value={counts.all} hint="系统自带 + 上传" />
         <StatTile
           label="已启用"
           value={counts.active}
@@ -286,9 +286,9 @@ export function RubricListPage() {
           label="待确认"
           value={counts.draft}
           tone={counts.draft ? 'accent' : undefined}
-          hint="草案，不可被批次选用"
+          hint="待确认，暂不能用于新建批次"
         />
-        <StatTile label="已停用" value={counts.archived} hint="历史批次仍可查看与校验" />
+        <StatTile label="已停用" value={counts.archived} hint="历史批次仍可查看和使用" />
       </div>
 
       {q.isError && (
@@ -337,11 +337,11 @@ export function RubricListPage() {
               <EmptyState
                 icon={<BookOutlined />}
                 title="还没有评分细则"
-                desc="上传一份评分细则 PDF，系统会抽取结构、分值和检查项，生成待确认草案。"
+                desc="上传一份评分细则 PDF，系统会识别指标、分值和可自动核对的项目，生成一份待确认的评分细则。"
                 action={
                   <Link to="/rubrics/import">
                     <Button type="primary" icon={<ImportOutlined />}>
-                      导入第一份细则
+                      上传第一份评分细则
                     </Button>
                   </Link>
                 }

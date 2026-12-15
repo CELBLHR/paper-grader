@@ -49,6 +49,9 @@ export function AppShell() {
   const { pathname } = useLocation();
   const { logout } = useAuth();
   const source = getSource();
+  // 数据源切换是开发/演示用的开关，正式环境不面向老师显示
+  const showSourceSwitch =
+    import.meta.env.DEV || import.meta.env.VITE_SHOW_SOURCE_SWITCH === '1';
 
   // 路由切换回到顶部（HashRouter 下同文档导航会保留滚动位置）
   useEffect(() => {
@@ -84,8 +87,8 @@ export function AppShell() {
         icon: <CloudServerOutlined />,
         label: (
           <span>
-            真实后端
-            <span style={{ color: '#98a0aa', fontSize: 11, marginLeft: 6 }}>127.0.0.1:8765</span>
+            正式数据
+            <span style={{ color: '#98a0aa', fontSize: 11, marginLeft: 6 }}>连接正式服务</span>
           </span>
         ),
       },
@@ -173,12 +176,14 @@ export function AppShell() {
         )}
 
         <div className="side-foot">
-          <Dropdown menu={sourceMenu} trigger={['click']} placement="topLeft">
-            <button className="source-btn" type="button">
-              <i className={`source-dot ${source === 'real' ? 'real' : ''}`} />
-              <span>{source === 'mock' ? '演示数据' : '真实后端'}</span>
-            </button>
-          </Dropdown>
+          {showSourceSwitch && (
+            <Dropdown menu={sourceMenu} trigger={['click']} placement="topLeft">
+              <button className="source-btn" type="button">
+                <i className={`source-dot ${source === 'real' ? 'real' : ''}`} />
+                <span>{source === 'mock' ? '演示数据' : '正式数据'}</span>
+              </button>
+            </Dropdown>
+          )}
           <Tooltip title="退出登录" placement="right">
             <Button
               type="text"
@@ -210,7 +215,7 @@ export function SourceIndicator() {
   return (
     <span className="faint small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <CheckOutlined style={{ fontSize: 11, color: source === 'real' ? '#2f9e6b' : '#c69a3a' }} />
-      {source === 'mock' ? '演示数据' : '真实后端'}
+      {source === 'mock' ? '演示数据' : '正式数据'}
     </span>
   );
 }

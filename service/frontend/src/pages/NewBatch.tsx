@@ -121,7 +121,7 @@ export function NewBatchPage() {
         back={{ to: '/', label: '返回批次列表' }}
         eyebrow="新建批次"
         title="上传与识别"
-        sub="先选安装包与队号名单。识别只读压缩包目录，不落盘、不花钱；确认前随时可以退。"
+        sub="先选安装包与队号名单。识别阶段只查看压缩包里的文件清单，不会解压整包，也不产生批改费用；确认前可以随时退出。"
       />
 
       <div className="new-grid">
@@ -149,7 +149,7 @@ export function NewBatchPage() {
               showSearch
               optionFilterProp="label"
               notFoundContent={
-                rubricsQ.isLoading ? '加载中…' : '没有已启用的评分细则，请先去导入并确认入库'
+                rubricsQ.isLoading ? '加载中…' : '没有已启用的评分细则，请先上传并启用一份'
               }
             />
             {rubricsQ.isError && (
@@ -171,13 +171,16 @@ export function NewBatchPage() {
                 <span className="mono">{selectedRubric.id}</span> · 总分 {selectedRubric.total}
                 {' · '}
                 {selectedRubric.checks_summary.length > 0
-                  ? `已启用检查：${selectedRubric.checks_summary.join('、')}`
-                  : '未配置程序硬校验'}
-                {' · '}已被 {selectedRubric.used_batches} 个批次使用
+                  ? `自动核对项：${selectedRubric.checks_summary.join('、')}`
+                  : '未设置自动核对项'}
+                {' · '}
+                {selectedRubric.used_batches > 0
+                  ? `已有 ${selectedRubric.used_batches} 个批次使用`
+                  : '尚未用于批次'}
               </div>
             ) : (
               <div className="form-hint">
-                只列出「已启用」的细则；待确认的草案需要先在评分细则页确认入库。
+                只显示已启用的评分细则；待确认的评分细则需要先启用。
               </div>
             )}
           </div>
@@ -199,7 +202,7 @@ export function NewBatchPage() {
                   拖入安装包，或 <span>点击选择</span>
                 </span>
               }
-              hint="6 GB 的整包也可以，只读目录、不会全量解压"
+              hint="6 GB 的整包也可以，只查看文件清单，不会整包解压"
             />
           </div>
 
@@ -259,7 +262,7 @@ export function NewBatchPage() {
             <div className="upload-state">
               <div className="phase">
                 <span>
-                  {phase === 'upload' ? '正在上传安装包' : '正在识别主报告（只读目录，不落盘）'}
+                  {phase === 'upload' ? '正在上传安装包' : '正在识别主报告（只查看文件清单）'}
                 </span>
                 <span className="num mono" style={{ color: '#5b6472' }}>
                   {pct}%
@@ -278,7 +281,7 @@ export function NewBatchPage() {
               </div>
               <div className="form-hint">
                 {phase === 'identify'
-                  ? '正在按权重表挑选每队主报告，并与名单对账。'
+                  ? '正在按规则自动挑选每队的主报告，并与队号名单逐个核对。'
                   : '上传期间请不要关闭页面；上传完成后识别通常只要几秒。'}
               </div>
             </div>
@@ -317,25 +320,25 @@ export function NewBatchPage() {
               <li>
                 <span className="n">1</span>
                 <span>
-                  只读压缩包的中央目录，秒级拿到全量清单；<b>不解压 6 GB 整包</b>。
+                  只查看压缩包里有哪些文件，<b>不用先把 6 GB 整包解压</b>，通常几秒就能完成。
                 </span>
               </li>
               <li>
                 <span className="n">2</span>
                 <span>
-                  按权重表挑主报告（技术报告 &gt; 说明书 &gt; 其他），并故意排除仿真报告、软著、PPT。
+                  按规则自动挑选主报告（技术报告 &gt; 说明书 &gt; 其他），并自动排除仿真报告、软著、PPT。
                 </span>
               </li>
               <li>
                 <span className="n">3</span>
                 <span>
-                  与队号名单逐行对账，列出<b>名单有、包里没有</b>和<b>包里有、名单没有</b>的队。
+                  与队号名单逐个核对，列出<b>名单有、包里没有</b>和<b>包里有、名单没有</b>的队。
                 </span>
               </li>
               <li>
                 <span className="n">4</span>
                 <span>
-                  停在确认页等你核对。<b>此时不建队、不占磁盘、不产生模型费用。</b>
+                  停在确认页等您核对。<b>这一步不会正式建档、不占用磁盘空间，也不产生 AI 批改费用。</b>
                 </span>
               </li>
             </ul>

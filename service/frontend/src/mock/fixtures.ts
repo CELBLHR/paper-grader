@@ -144,9 +144,9 @@ export function makeTeam(spec: TeamSpec, seed: number): Team {
 }
 
 const ABNORMAL: Record<string, string> = {
-  failed: 'agent 超出预算：208k / 200k token，已保留中间产物',
-  invalid: '材料无法解析：PDF 文字层为空（扫描件），需参赛队补交可检索 PDF',
-  missing: '名单内有、压缩包内未找到该队报告目录',
+  failed: 'AI 批改超出本次预算，已保留中间结果',
+  invalid: '扫描件里读取不到文字，需要参赛队补交可复制文字的 PDF',
+  missing: '名单里包含这支队伍，但压缩包里没找到报告文件夹',
 };
 
 function planOf(count: number, statuses: TeamStatus[]): TeamStatus[] {
@@ -241,7 +241,7 @@ export function identifyFixture(): IdentifyResponse {
         { name: '附件3 仿真分析报告.pdf', score: 20 },
       ],
       'high',
-      '文件名含「技术报告」+50；类型 .pdf +20',
+      '文件名包含「技术报告」，格式为 PDF',
     ),
     identifyTeam(
       'C002',
@@ -251,7 +251,7 @@ export function identifyFixture(): IdentifyResponse {
         { name: '技术报告.pptx', score: 10 },
       ],
       'high',
-      '文件名含「技术报告」+50；类型 .docx +15',
+      '文件名包含「技术报告」，格式为 Word',
     ),
     identifyTeam(
       'C003',
@@ -261,7 +261,7 @@ export function identifyFixture(): IdentifyResponse {
         { name: '逆向研究报告(10)(6)(1).pdf', score: 61 },
       ],
       'medium',
-      '文件名含「报告」+30；类型 .pdf +20；体积优先 +16',
+      '文件名包含「报告」，且文件较大',
     ),
     identifyTeam(
       'C004',
@@ -271,14 +271,14 @@ export function identifyFixture(): IdentifyResponse {
         { name: '技术报告.pdf', score: 62 },
       ],
       'low',
-      '两份同题、同分；按体积取较大者，疑似扫描版 -10',
+      '有两份同名报告，系统暂选了文件较大的一份（可能是扫描版）',
     ),
     identifyTeam(
       'E004',
       'E004海军工程大学',
       [{ name: '技术报告.pdf', score: 70 }],
       'high',
-      '文件名含「技术报告」+50；类型 .pdf +20',
+      '文件名包含「技术报告」，格式为 PDF',
     ),
   ];
 
@@ -306,9 +306,9 @@ export function identifyFixture(): IdentifyResponse {
   const reportMb = teams.reduce((s, t) => s + (t.size ?? 0), 0) / 1024 / 1024;
 
   return {
-    triage: `6 个文件 / 26.4 MB；解压后约 31.8 MB；其中可批改报告 ${teams.length} 份（${reportMb.toFixed(
+    triage: `压缩包 26.4 MB，共 6 个文件；可批改的评分报告 ${teams.length} 份（约 ${reportMb.toFixed(
       1,
-    )} MB，节省 16%）；已过滤垃圾 2；已跳过无关大件 1`,
+    )} MB）；另有 2 个无关文件已忽略、1 个无关大文件已跳过`,
     scan: {
       zip: '第五批安装包.zip',
       size_mb: 26.4,
@@ -323,8 +323,8 @@ export function identifyFixture(): IdentifyResponse {
 
 export const IDENTIFY_SUMMARY = [
   '包：第五批安装包.zip（26.4 MB，6 个文件）',
-  '识别：5 队｜高置信 3｜中 1｜低 1｜需转换 2',
-  '对账：名单 6 人，识别 5 队；缺 C099；多 E004',
+  '识别：5 队｜有把握 3｜需留意 1｜请核对 1｜需转成 PDF 2',
+  '名单核对：名单 6 人，识别 5 队；缺 C099；多 E004',
 ].join('\n');
 
 // ── 批次与队伍 ───────────────────────────────────────────────────────────────
@@ -480,7 +480,7 @@ export function buildReport(team: Team, batchName: string): string {
   return `# 《技术报告》评分报告
 
 > 参赛队：${team.code}　${team.school}　·　批次：${batchName}
-> 细则：${RUBRIC.id}　·　事实版本：facts-v4　·　判分链路：agent 循环（取页 → 字体核验 → 事实包 → 多模态判分 → 硬校验）
+> 评分方式：AI 阅卷（阅读报告与关键图表后逐项打分，并自动核对分数）
 
 ## 一、评分总览
 
@@ -488,8 +488,8 @@ export function buildReport(team: Team, batchName: string): string {
 |---|---|
 | 报告文件 | 线上答辩3组/${team.code}${team.school}/技术报告.pdf |
 | 页数 / 正文字数 | 38 页 / 6,412 字 |
-| 字体核验 | ${team.font_status === 'unknown' ? '无法核验（扫描件无文字层，不扣分）' : '合格（黑体二号 / 黑体三号 / 仿宋四号，行距 1.0）'} |
-| 硬校验 | ${team.verify === 'pass' ? '通过（档位区间 · 分组合计 · 总分一致）' : '待核'} |
+| 字体字号 | ${team.font_status === 'unknown' ? '扫描件里读不到文字，无法核对（不扣分）' : '符合要求（黑体二号 / 黑体三号 / 仿宋四号，行距 1.0）'} |
+| 自动核对 | ${team.verify === 'pass' ? '通过（各档分数范围、分项合计、总分均一致）' : '待核对'} |
 | **总分** | **${total} / 100** |
 
 ## 二、分项得分
@@ -503,13 +503,13 @@ ${groupRows}
 
 ${detail}
 
-## 四、硬校验明细
+## 四、自动核对明细
 
-| 校验项 | 要求 | 实际 | 结果 |
+| 核对项 | 要求 | 实际 | 结果 |
 |---|---|---|---|
-| 档位区间 | 每项得分落在对应档位区间 | 10 / 10 项一致 | 通过 |
-| 指标加和 | 各二级指标加和 = 一级指标 | 一致 | 通过 |
-| 分组合计 | A + B + C + D = 总分 | 40 + 30 + 10 + 20 → ${total} | 通过 |
+| 各档分数范围 | 每项得分落在对应档位范围内 | 10 / 10 项一致 | 通过 |
+| 分项合计 | 各二级指标合计 = 一级指标满分 | 一致 | 通过 |
+| 一级指标合计 | A + B + C + D = 总分 | 40 + 30 + 10 + 20 → ${total} | 通过 |
 | 总分上限 | 总分 ≤ 100 | ${total} | 通过 |
 
 ## 五、复核建议
