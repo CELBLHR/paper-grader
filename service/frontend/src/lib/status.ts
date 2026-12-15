@@ -2,6 +2,8 @@ import type {
   BatchStatus,
   Confidence,
   FontStatus,
+  RubricSource,
+  RubricStatus,
   Team,
   TeamStatus,
   VerifyResult,
@@ -74,6 +76,22 @@ export const CONFIDENCE_LABEL: Record<Confidence, string> = {
   medium: '中置信',
   low: '低置信',
 };
+
+/** 评分细则状态（契约 B.1）：中文固定，不意译 */
+export const RUBRIC_STATUS: Record<RubricStatus, { label: string; tone: Tone }> = {
+  draft: { label: '待确认', tone: 'wait' },
+  active: { label: '已启用', tone: 'ok' },
+  archived: { label: '已停用', tone: 'neutral' },
+};
+
+export const RUBRIC_SOURCE: Record<RubricSource, string> = {
+  builtin: '内置',
+  imported: '导入',
+};
+
+export function rubricStatusMeta(status: string): { label: string; tone: Tone } {
+  return RUBRIC_STATUS[status as RubricStatus] ?? { label: status, tone: 'neutral' };
+}
 
 export const VERIFY_LABEL: Record<'pass' | 'fail', string> = {
   pass: '通过',

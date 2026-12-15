@@ -1,113 +1,28 @@
-import { useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent, ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Alert, App as AntApp, Button, Input } from 'antd';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, App as AntApp, Button, Input, Select } from 'antd';
 import {
   CloudUploadOutlined,
-  DeleteOutlined,
   FileExcelOutlined,
   FileZipOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { api, ApiError } from '../api';
-import { fmtMB } from '../lib/format';
 import { PageHeader } from '../components/PageHeader';
-
-function FileDrop({
-  accept,
-  file,
-  onPick,
-  title,
-  hint,
-  icon,
-}: {
-  accept: string;
-  file: File | null;
-  onPick: (f: File | null) => void;
-  title: ReactNode;
-  hint: string;
-  icon: ReactNode;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  const [drag, setDrag] = useState(false);
-
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDrag(false);
-    const f = e.dataTransfer.files?.[0];
-    if (f) onPick(f);
-  };
-
-  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    onPick(e.target.files?.[0] ?? null);
-    e.target.value = '';
-  };
-
-  return (
-    <div
-      className={`dropzone ${file ? 'has-file' : ''} ${drag ? 'drag' : ''}`}
-      onClick={() => !file && ref.current?.click()}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDrag(true);
-      }}
-      onDragLeave={() => setDrag(false)}
-      onDrop={handleDrop}
-    >
-      <input
-        ref={ref}
-        type="file"
-        accept={accept}
-        style={{ display: 'none' }}
-        onChange={handleChange}
-      />
-      {file ? (
-        <div className="file-row">
-          <span className="file-ico">{icon}</span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="file-name" title={file.name}>
-              {file.name}
-            </div>
-            <div className="file-meta">
-              {fmtMB(file.size / 1024 / 1024)}
-              {file.size > 1024 * 1024 * 1024 ? ' · 大文件上传会比较久' : ''}
-            </div>
-          </div>
-          <Button
-            size="small"
-            type="text"
-            onClick={(e) => {
-              e.stopPropagation();
-              ref.current?.click();
-            }}
-          >
-            重新选择
-          </Button>
-          <Button
-            size="small"
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={(e) => {
-              e.stopPropagation();
-              onPick(null);
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <div className="dz-icon">{icon}</div>
-          <div className="dz-title">{title}</div>
-          <div className="dz-desc">{hint}</div>
-        </>
-      )}
-    </div>
-  );
-}
+import { FileDrop } from '../components/FileDrop';
 
 export function NewBatchPage() {
   const { message } = AntApp.useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedRubric = searchParams.get('rubric') || '';
+  const rubricsQ = useQuery({
+    queryKey: ['rubrics', 'active'],
+    queryFn: () => api.listRubrics('active'),
+  });
+  const activeRubrics = rubricsQ.data ?? [];
+  const [rubricId, setRubricId] = useState('');
   const [zip, setZip] = useState<File | null>(null);
   const [roster, setRoster] = useState<File | null>(null);
   const [name, setName] = useState('');
@@ -117,6 +32,28 @@ export function NewBatchPage() {
   const [pct, setPct] = useState(0);
   const [phase, setPhase] = useState<'upload' | 'identify' | null>(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (activeRubrics.length === 0) return;
+    const ids = activeRubrics.map((r) => r.id);
+    if (rubricId && ids.includes(rubricId)) return;
+    const prefer =
+      requestedRubric && ids.includes(requestedRubric)
+        ? requestedRubric
+        : ids.includes('intl-2026-r1')
+          ? 'intl-2026-r1'
+          : activeRubrics[0].id;
+    setRubricId(prefer);
+  }, [activeRubrics, requestedRubric, rubricId]);
+
+  const selectedRubric = activeRubrics.find((r) => r.id === rubricId);
+
+  // 选中细则变化时，把赛事 / 赛道带出来（之后仍可手动改）
+  useEffect(() => {
+    if (!selectedRubric) return;
+    if (selectedRubric.event) setEvent(selectedRubric.event);
+    if (selectedRubric.track) setTrack(selectedRubric.track);
+  }, [selectedRubric?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickZip = (f: File | null) => {
     if (f && !/\.zip$/i.test(f.name)) {
@@ -145,13 +82,24 @@ export function NewBatchPage() {
       message.error('请提供队号名单，否则无法发现漏队');
       return;
     }
+    if (!rubricId) {
+      message.error('请选择评分细则');
+      return;
+    }
     setSubmitting(true);
     setError('');
     setPct(0);
     setPhase('upload');
     try {
       const res = await api.createBatch(
-        { zip, roster, name: name.trim(), event: event.trim(), track: track.trim() },
+        {
+          zip,
+          roster,
+          name: name.trim(),
+          event: event.trim(),
+          track: track.trim(),
+          rubricId,
+        },
         (p) => {
           setPct(p);
           if (p >= 100) setPhase('identify');
@@ -178,6 +126,62 @@ export function NewBatchPage() {
 
       <div className="new-grid">
         <div className="card card-pad">
+          <div className="field">
+            <div className="form-label">
+              <span>
+                评分细则 <span className="req">*</span>
+              </span>
+              <Link to="/rubrics" className="small faint">
+                管理细则
+              </Link>
+            </div>
+            <Select
+              value={rubricId || undefined}
+              onChange={setRubricId}
+              loading={rubricsQ.isLoading}
+              placeholder={rubricsQ.isError ? '评分细则加载失败' : '选择已启用的评分细则'}
+              options={activeRubrics.map((r) => ({
+                value: r.id,
+                label: `${r.name}${r.source === 'builtin' ? '（内置）' : ''}`,
+              }))}
+              style={{ width: '100%' }}
+              disabled={submitting}
+              showSearch
+              optionFilterProp="label"
+              notFoundContent={
+                rubricsQ.isLoading ? '加载中…' : '没有已启用的评分细则，请先去导入并确认入库'
+              }
+            />
+            {rubricsQ.isError && (
+              <Alert
+                type="error"
+                showIcon
+                style={{ marginTop: 10 }}
+                message="读取评分细则失败"
+                description={(rubricsQ.error as Error)?.message}
+                action={
+                  <Button size="small" onClick={() => rubricsQ.refetch()}>
+                    重试
+                  </Button>
+                }
+              />
+            )}
+            {selectedRubric ? (
+              <div className="form-hint">
+                <span className="mono">{selectedRubric.id}</span> · 总分 {selectedRubric.total}
+                {' · '}
+                {selectedRubric.checks_summary.length > 0
+                  ? `已启用检查：${selectedRubric.checks_summary.join('、')}`
+                  : '未配置程序硬校验'}
+                {' · '}已被 {selectedRubric.used_batches} 个批次使用
+              </div>
+            ) : (
+              <div className="form-hint">
+                只列出「已启用」的细则；待确认的草案需要先在评分细则页确认入库。
+              </div>
+            )}
+          </div>
+
           <div className="field">
             <div className="form-label">
               <span>
@@ -295,7 +299,7 @@ export function NewBatchPage() {
               size="large"
               icon={<CloudUploadOutlined />}
               loading={submitting}
-              disabled={!zip || !roster}
+              disabled={!zip || !roster || !rubricId}
               onClick={submit}
             >
               {submitting ? '处理中…' : '上传并识别'}

@@ -164,4 +164,144 @@ export interface ConfirmResult {
   bytes?: number;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 评分细则（契约 B，2026-12-15 冻结）。前端只消费这里，不自行生成 YAML。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type RubricStatus = 'draft' | 'active' | 'archived';
+export type RubricSource = 'builtin' | 'imported';
+
+export interface RubricSummary {
+  id: string;
+  name: string;
+  event: string;
+  track: string;
+  edition: string;
+  total: number;
+  policy_id: string;
+  source: RubricSource;
+  status: RubricStatus;
+  source_file: string;
+  valid: boolean;
+  /** 只包含 enabled !== false 的检查项摘要（服务端汇总） */
+  checks_summary: string[];
+  used_batches: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type BandRange = [number, number];
+
+export interface RubricGroup {
+  code: string;
+  name: string;
+  full: number;
+  members: string[];
+}
+
+export interface RubricIndicator {
+  code: string;
+  group: string;
+  name: string;
+  full: number;
+  bands: Record<string, BandRange>;
+}
+
+export interface RubricStructure {
+  bands: string[];
+  score_integer: boolean;
+  groups: RubricGroup[];
+  indicators: RubricIndicator[];
+}
+
+export type RubricCriteria = Record<string, Record<string, string>>;
+
+export interface RubricFontExpect {
+  role?: string;
+  family?: string;
+  size_pt?: number;
+  label?: string;
+}
+
+/** checks 允许携带各 type 的参数；enabled 缺省按 true 处理（兼容历史 YAML） */
+export interface RubricCheck {
+  id: string;
+  type: string;
+  desc?: string;
+  enabled?: boolean;
+  feeds?: string[];
+  target?: string;
+  op?: string;
+  value?: number;
+  expect?: RubricFontExpect[];
+  [key: string]: unknown;
+}
+
+export interface RubricDocument {
+  id: string;
+  event: string;
+  track: string;
+  doc_type?: string;
+  edition: string;
+  total: number;
+  policy_ref?: string;
+  structure: RubricStructure;
+  criteria: RubricCriteria;
+  checks: RubricCheck[];
+}
+
+export interface RubricValidation {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface RubricUnmappedRule {
+  indicator: string;
+  rule: string;
+  reason: string;
+}
+
+export interface RubricAvailableCheck {
+  type: string;
+  label: string;
+  desc: string;
+  /** 可直接一键追加的参数模板（前端只负责深拷贝 + enabled: true） */
+  default_item: RubricCheck;
+}
+
+export interface RubricDetail {
+  meta: RubricSummary;
+  rubric: RubricDocument;
+  validation: RubricValidation;
+  unmapped_rules: RubricUnmappedRule[];
+  available_checks: RubricAvailableCheck[];
+  has_source_pdf: boolean;
+  human_markdown: string;
+}
+
+/** PUT 顶层块整块替换；未传的键保持原值（系统字段后端忽略） */
+export interface RubricUpdate {
+  name?: string;
+  event?: string;
+  track?: string;
+  edition?: string;
+  total?: number;
+  structure?: RubricStructure;
+  criteria?: RubricCriteria;
+  checks?: RubricCheck[];
+}
+
+export interface RubricImportMeta {
+  name?: string;
+  event?: string;
+  track?: string;
+  edition?: string;
+}
+
+export interface RubricDeleteResult {
+  ok: true;
+  deleted: string;
+}
+
 export type DataSource = 'mock' | 'real';

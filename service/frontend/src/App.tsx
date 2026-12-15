@@ -8,6 +8,9 @@ import { NewBatchPage } from './pages/NewBatch';
 import { IdentifyPage } from './pages/Identify';
 import { BoardPage } from './pages/Board';
 import { ReportPage } from './pages/Report';
+import { RubricListPage } from './pages/RubricList';
+import { RubricImportPage } from './pages/RubricImport';
+import { RubricDetailPage } from './pages/RubricDetail';
 
 function RequireAuth() {
   const { authed, ready } = useAuth();
@@ -39,6 +42,9 @@ export function AppRoutes() {
         <Route path="/batches/:bid" element={<BoardPage />} />
         <Route path="/batches/:bid/identify" element={<IdentifyPage />} />
         <Route path="/batches/:bid/teams/:code" element={<ReportPage />} />
+        <Route path="/rubrics" element={<RubricListPage />} />
+        <Route path="/rubrics/import" element={<RubricImportPage />} />
+        <Route path="/rubrics/:rid" element={<RubricDetailPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

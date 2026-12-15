@@ -5,24 +5,23 @@ import type {
   DataSource,
   IdentifyResponse,
   Progress,
+  RubricDeleteResult,
+  RubricDetail,
+  RubricImportMeta,
+  RubricStatus,
+  RubricSummary,
+  RubricUpdate,
   Team,
   TeamReport,
 } from '../types';
 import * as mock from '../mock/store';
+import * as rubricMock from '../mock/rubrics';
+import { ApiError } from '../lib/apiError';
+
+export { ApiError };
 
 const SOURCE_KEY = 'grader.source';
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
-
-export class ApiError extends Error {
-  status: number;
-  detail?: string;
-
-  constructor(message: string, status = 0, detail?: string) {
-    super(message);
-    this.status = status;
-    this.detail = detail;
-  }
-}
 
 export function getSource(): DataSource {
   try {
@@ -52,6 +51,19 @@ export function fileUrl(path: string): string {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const latency = () => sleep(120 + Math.random() * 180);
 
+interface ErrorBody {
+  error?: string;
+  detail?: string;
+  errors?: unknown;
+}
+
+function errorsOf(body: unknown): string[] | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const raw = (body as ErrorBody).errors;
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter((x): x is string => typeof x === 'string');
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
@@ -65,8 +77,13 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
     body = null;
   }
   if (!res.ok) {
-    const obj = (body ?? {}) as { error?: string; detail?: string };
-    throw new ApiError(obj.error || `请求失败（HTTP ${res.status}）`, res.status, obj.detail);
+    const obj = (body ?? {}) as ErrorBody;
+    throw new ApiError(
+      obj.error || `请求失败（HTTP ${res.status}）`,
+      res.status,
+      obj.detail,
+      errorsOf(body),
+    );
   }
   return body as T;
 }
@@ -81,6 +98,7 @@ export interface UploadInput {
   name: string;
   event: string;
   track: string;
+  rubricId: string;
 }
 
 export const api = {
@@ -141,7 +159,12 @@ export const api = {
         onProgress(Math.round((i / 12) * 100));
       }
       await sleep(420); // 识别阶段（读中央目录，不落盘）
-      return mock.mockCreateBatch({ name: input.name, event: input.event, track: input.track });
+      return mock.mockCreateBatch({
+        name: input.name,
+        event: input.event,
+        track: input.track,
+        rubricId: input.rubricId,
+      });
     }
 
     return new Promise<CreateBatchResult>((resolve, reject) => {
@@ -151,6 +174,7 @@ export const api = {
       fd.append('name', input.name);
       fd.append('event', input.event);
       fd.append('track', input.track);
+      fd.append('rubric_id', input.rubricId);
 
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_BASE}/api/batches`);
@@ -251,6 +275,129 @@ export const api = {
       return mock.mockReport(id, code);
     }
     return http<TeamReport>(`/api/teams/${id}/${code}`);
+  },
+
+  // ── 评分细则（契约 B，2026-12-15）────────────────────────────────────────
+
+  async listRubrics(status: RubricStatus | 'all' = 'all'): Promise<RubricSummary[]> {
+    if (getSource() === 'mock') {
+      await latency();
+      return rubricMock.mockListRubrics(status);
+    }
+    const q = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    return http<RubricSummary[]>(`/api/rubrics${q}`);
+  },
+
+  async getRubric(id: string): Promise<RubricDetail> {
+    if (getSource() === 'mock') {
+      await latency();
+      return rubricMock.mockGetRubric(id);
+    }
+    return http<RubricDetail>(`/api/rubrics/${encodeURIComponent(id)}`);
+  },
+
+  async importRubric(
+    pdf: File,
+    meta: RubricImportMeta,
+    onProgress?: (pct: number) => void,
+  ): Promise<RubricDetail> {
+    if (getSource() === 'mock') {
+      if (!/\.pdf$/i.test(pdf.name)) throw new ApiError('仅支持 PDF 文件', 400);
+      if (pdf.size > 20 * 1024 * 1024) throw new ApiError('PDF 不能超过 20 MB', 413);
+      for (let i = 0; i <= 10; i += 1) {
+        await sleep(i === 0 ? 80 : 70);
+        onProgress?.(i * 10);
+      }
+      await sleep(2200); // 模拟解析 + 校验
+      return rubricMock.mockImportRubric({ fileName: pdf.name, meta });
+    }
+
+    return new Promise<RubricDetail>((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('pdf_file', pdf);
+      if (meta.name?.trim()) fd.append('name', meta.name.trim());
+      if (meta.event?.trim()) fd.append('event', meta.event.trim());
+      if (meta.track?.trim()) fd.append('track', meta.track.trim());
+      if (meta.edition?.trim()) fd.append('edition', meta.edition.trim());
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/api/rubrics/import`);
+      xhr.withCredentials = true;
+      // 解析 10–30 秒（扫描件更久）：不设短超时；与现网 nginx 的 3600s 对齐留足余量
+      xhr.timeout = 300_000;
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100));
+      };
+      // 上传完立即进入「解析中」，不必等浏览器恰好发一次 100% 的 progress
+      xhr.upload.onload = () => onProgress?.(100);
+      xhr.onload = () => {
+        let body: (ErrorBody & Partial<RubricDetail>) | null = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && body) {
+          onProgress?.(100);
+          resolve(body as RubricDetail);
+        } else {
+          reject(
+            new ApiError(
+              body?.error || `导入失败（HTTP ${xhr.status}）`,
+              xhr.status,
+              body?.detail,
+              errorsOf(body),
+            ),
+          );
+        }
+      };
+      xhr.onerror = () => reject(new ApiError('网络中断，导入未完成', 0));
+      xhr.ontimeout = () => reject(new ApiError('解析超时，请稍后重试', 0));
+      xhr.send(fd);
+    });
+  },
+
+  async updateRubric(id: string, patch: RubricUpdate): Promise<RubricDetail> {
+    if (getSource() === 'mock') {
+      await sleep(180);
+      return rubricMock.mockUpdateRubric(id, patch);
+    }
+    return http<RubricDetail>(`/api/rubrics/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async confirmRubric(id: string): Promise<RubricDetail> {
+    if (getSource() === 'mock') {
+      await sleep(480);
+      return rubricMock.mockConfirmRubric(id);
+    }
+    return http<RubricDetail>(`/api/rubrics/${encodeURIComponent(id)}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async archiveRubric(id: string, archived: boolean): Promise<RubricSummary> {
+    if (getSource() === 'mock') {
+      await sleep(260);
+      return rubricMock.mockArchiveRubric(id, archived);
+    }
+    return http<RubricSummary>(`/api/rubrics/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ archived }),
+    });
+  },
+
+  async deleteRubric(id: string): Promise<RubricDeleteResult> {
+    if (getSource() === 'mock') {
+      await sleep(240);
+      return rubricMock.mockDeleteRubric(id);
+    }
+    return http<RubricDeleteResult>(`/api/rubrics/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   },
 };
 

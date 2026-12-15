@@ -14,6 +14,8 @@ import {
   identifyFixture,
   makeMockReport,
 } from './fixtures';
+import { mockListRubrics, mockSetRubricUsage } from './rubrics';
+import { ApiError } from '../lib/apiError';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 演示模式的内存库：确认、开始批改、进度推进都是真的在改这份状态，
@@ -86,7 +88,12 @@ export function mockCreateBatch(input: {
   name: string;
   event?: string;
   track?: string;
+  rubricId?: string;
 }): { batch_id: string; triage: string; summary: string; identify: IdentifyResponse['identify'] } {
+  const rubricId = input.rubricId || 'intl-2026-r1';
+  const chosen = mockListRubrics('active').find((r) => r.id === rubricId);
+  if (!chosen) throw new ApiError('评分细则不存在或未启用', 400);
+
   const now = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   state.seq += 1;
@@ -97,11 +104,11 @@ export function mockCreateBatch(input: {
   const batch: Batch = {
     id,
     name: input.name || '未命名批次',
-    event: input.event || '逆向工程与创新设计',
-    track: input.track || '国际赛道',
-    rubric: 'intl-2026-r1',
-    rubric_id: 'intl-2026-r1',
-    policy_id: 'default-v2',
+    event: input.event || chosen.event || '逆向工程与创新设计',
+    track: input.track || chosen.track || '国际赛道',
+    rubric: chosen.id,
+    rubric_id: chosen.id,
+    policy_id: chosen.policy_id || 'default-v2',
     fact_version: 'facts-v4',
     status: 'identified',
     notes: '刚刚上传',
@@ -111,6 +118,7 @@ export function mockCreateBatch(input: {
   };
   state.batches.unshift(batch);
   state.identify[id] = identify;
+  mockSetRubricUsage(chosen.id, 1);
   return { batch_id: id, triage: identify.triage, summary: IDENTIFY_SUMMARY, identify: identify.identify };
 }
 

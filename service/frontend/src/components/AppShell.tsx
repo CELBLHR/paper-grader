@@ -1,8 +1,10 @@
-import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Dropdown, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
+  BookOutlined,
   CheckOutlined,
   CloudServerOutlined,
   DatabaseOutlined,
@@ -44,8 +46,14 @@ export function AppShell() {
   const bidParam = match?.params.bid;
   const bid = bidParam && bidParam !== 'new' ? bidParam : undefined;
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { logout } = useAuth();
   const source = getSource();
+
+  // 路由切换回到顶部（HashRouter 下同文档导航会保留滚动位置）
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   const batchQ = useQuery({
     queryKey: ['batch', bid],
@@ -109,6 +117,10 @@ export function AppShell() {
           <NavLink to="/batches/new" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
             <PlusOutlined />
             <span className="nav-text">新建批次</span>
+          </NavLink>
+          <NavLink to="/rubrics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <BookOutlined />
+            <span className="nav-text">评分细则</span>
           </NavLink>
         </nav>
 
