@@ -290,8 +290,14 @@ def index(request: Request):
 
 @app.get("/batches/new", response_class=HTMLResponse)
 def new_batch(request: Request):
+    conn = _conn()
+    try:
+        active = rubrics.list_summaries(conn, status="active")
+    finally:
+        conn.close()
     return templates.TemplateResponse(request, "new.html",
-                                      {"max_mb": int(storage.settings.MAX_UPLOAD_GB * 1024)})
+                                      {"max_mb": int(storage.settings.MAX_UPLOAD_GB * 1024),
+                                       "rubrics": active})
 
 
 @app.post("/batches")

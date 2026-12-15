@@ -71,12 +71,19 @@ def main():
                 w.writerow([c, s, "线上答辩3组"])
 
         print("② 上传（multipart）")
+        # 上传必须选一个「已启用」的细则（内置细则可能被停用）；从接口取当前的 active
+        r = S.get(BASE + "/api/rubrics?status=active", timeout=20)
+        active = r.json() if r.status_code == 200 else []
+        if not active:
+            print("跳过：当前没有已启用的评分细则（请先在评分细则页确认一份）")
+            return 0
+        active_rid = active[0]["id"]
         with zp.open("rb") as zf, roster.open("rb") as rf:
             r = S.post(BASE + "/batches",
                        files={"zip_file": (zp.name, zf, "application/zip"),
                               "roster_file": (roster.name, rf, "text/csv")},
                        data={"name": "HTTP 验收批次", "event": "逆向工程与创新设计",
-                             "track": "国际赛道"},
+                             "track": "国际赛道", "rubric_id": active_rid},
                        timeout=180)
         check(r.status_code == 200, f"上传后跟着重定向拿到识别页（{r.status_code}）")
         check("/identify" in r.url, f"落到识别页（{r.url}）")

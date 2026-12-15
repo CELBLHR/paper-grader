@@ -409,8 +409,10 @@ def _meta_from_doc(r: dict, source_file: str, fallback: str = "", rid: str = "")
     track = _s(r.get("track"))
     edition = _s(r.get("edition"))
     doc_type = _s(r.get("doc_type")) or DEFAULT_DOC_TYPE
+    # 细则 YAML 里写了 name 就用它（内置细则用「默认规则」这类固定显示名）；否则按赛道/年份拼
+    explicit = _s(r.get("name"))
     return {
-        "name": _compose_name(track, event, edition, doc_type, fallback or rid or "未命名细则"),
+        "name": explicit or _compose_name(track, event, edition, doc_type, fallback or rid or "未命名细则"),
         "event": event, "track": track, "edition": edition,
         "total": _int(r.get("total"), 0) or 0,
         "policy_id": _s(r.get("policy_ref")) or DEFAULT_POLICY,

@@ -35,8 +35,22 @@
     </label>
   </div>
 
+  <label>
+    <span>评分细则 <b class="req">*</b></span>
+    <select name="rubric_id" required>
+      {% for r in rubrics %}
+      <option value="{{ r.id }}">{{ r.name }}{% if r.total %}（{{ r.total }} 分）{% endif %}</option>
+      {% endfor %}
+    </select>
+    {% if not rubrics %}
+    <small>当前没有「已启用」的评分细则。请先到 <a href="/app/#/rubrics">评分细则</a> 页面导入并确认入库。</small>
+    {% else %}
+    <small>只列出已启用的细则；草稿需要先在确认页核对并入库。</small>
+    {% endif %}
+  </label>
+
   <div class="foot">
-    <button class="btn primary" type="submit">上传并识别</button>
+    <button class="btn primary" type="submit" {% if not rubrics %}disabled{% endif %}>上传并识别</button>
     <span class="hint">识别只读中央目录，几秒完成；大包请用命令行 <code>ingest</code> 指定服务器路径。</span>
   </div>
 </form>
