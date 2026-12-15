@@ -70,6 +70,10 @@ export interface Team {
   error: string | null;
   /** 报告 PDF 是否存在于服务端；false 表示不要显示下载入口 */
   has_pdf?: boolean;
+  /** 人工复核状态（列表与报告接口都会带） */
+  reviewed?: boolean;
+  manual_by?: string | null;
+  manual_at?: string | null;
 }
 
 export interface Candidate {
@@ -147,12 +151,75 @@ export interface Progress {
   stats: Stats;
 }
 
+export interface TeamReportManual {
+  reviewer: string;
+  note: string;
+  at: string;
+}
+
+export interface TeamReportItem {
+  code: string;
+  name: string;
+  full: number;
+  bands: Record<string, BandRange>;
+  score: number;
+  band: string;
+  evidence: string;
+  deduction: string;
+  advice: string;
+}
+
+export interface TeamReportSection {
+  title: string;
+  text: string;
+}
+
+export interface TeamReportBody {
+  items: TeamReportItem[];
+  total: number;
+  sections: Record<string, TeamReportSection>;
+}
+
+export interface TeamReportAi {
+  total: number;
+  items: Record<string, { score: number; band: string }>;
+}
+
+export interface TeamReportRubric {
+  id: string;
+  total: number;
+  bands: string[];
+  groups: RubricGroup[];
+  indicators: RubricIndicator[];
+}
+
 export interface TeamReport {
   batch_id: string;
   team: Team;
   report_markdown: string | null;
   has_pdf: boolean;
   run_dir: string | null;
+  manual: TeamReportManual | null;
+  rubric: TeamReportRubric | null;
+  report: TeamReportBody | null;
+  ai: TeamReportAi | null;
+}
+
+/** PUT /api/teams/{bid}/{code}/report；全部字段可选，缺省保留当前值 */
+export interface TeamReportItemUpdate {
+  code: string;
+  score?: number;
+  band?: string;
+  evidence?: string;
+  deduction?: string;
+  advice?: string;
+}
+
+export interface TeamReportUpdate {
+  reviewer?: string;
+  note?: string;
+  items?: TeamReportItemUpdate[];
+  sections?: Record<string, string>;
 }
 
 export interface ConfirmResult {

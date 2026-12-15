@@ -26,6 +26,7 @@ import type { Team, TeamStatus } from '../types';
 import { api, ApiError, fileUrl, getSource } from '../api';
 import {
   fmtClock,
+  fmtTime,
   pct,
 } from '../lib/format';
 import {
@@ -68,6 +69,7 @@ export function BoardPage() {
   const [status, setStatus] = useState<string>('');
   const [sort, setSort] = useState<SortKey>('code');
   const [onlyAbnormal, setOnlyAbnormal] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'reviewed' | 'unreviewed'>('all');
   const [concurrency, setConcurrency] = useState(10);
 
   const batchQ = useQuery({ queryKey: ['batch', bid], queryFn: () => api.getBatch(bid) });
@@ -134,6 +136,8 @@ export function BoardPage() {
     }
     if (status) list = list.filter((t) => teamStatusMeta(t.status).label === status);
     if (onlyAbnormal) list = list.filter((t) => ABNORMAL_STATUS.has(t.status));
+    if (reviewFilter === 'reviewed') list = list.filter((t) => t.reviewed);
+    else if (reviewFilter === 'unreviewed') list = list.filter((t) => !t.reviewed);
     const arr = list.slice();
     if (sort === 'score_desc') {
       arr.sort((a, b) => Number(hasScore(b) ? b.total : -1) - Number(hasScore(a) ? a.total : -1));
@@ -149,7 +153,7 @@ export function BoardPage() {
       arr.sort((a, b) => a.code.localeCompare(b.code));
     }
     return arr;
-  }, [teams, keyword, status, onlyAbnormal, sort]);
+  }, [teams, keyword, status, onlyAbnormal, reviewFilter, sort]);
 
   const startRun = () => {
     modal.confirm({
@@ -294,6 +298,27 @@ export function BoardPage() {
           </Tooltip>
         );
       },
+    },
+    {
+      title: '复核',
+      key: 'reviewed',
+      width: 92,
+      render: (_, t) =>
+        t.reviewed ? (
+          <Tooltip
+            title={`已人工复核${t.manual_by ? ` · ${t.manual_by}` : ''}${
+              t.manual_at ? ` · ${fmtTime(t.manual_at)}` : ''
+            }`}
+          >
+            <span>
+              <Pill tone="ok" dot={false}>
+                已复核
+              </Pill>
+            </span>
+          </Tooltip>
+        ) : (
+          <span className="faint small">—</span>
+        ),
     },
     {
       title: '报告',
@@ -553,6 +578,16 @@ export function BoardPage() {
                   options={statusOptions}
                   style={{ width: 150 }}
                 />
+                <Select<'all' | 'reviewed' | 'unreviewed'>
+                  value={reviewFilter}
+                  onChange={setReviewFilter}
+                  style={{ width: 132 }}
+                  options={[
+                    { value: 'all', label: '全部复核状态' },
+                    { value: 'reviewed', label: '已复核' },
+                    { value: 'unreviewed', label: '未复核' },
+                  ]}
+                />
                 <Select<SortKey>
                   value={sort}
                   onChange={setSort}
@@ -579,7 +614,7 @@ export function BoardPage() {
               rowKey="code"
               columns={columns}
               dataSource={rows}
-              scroll={{ x: 920 }}
+              scroll={{ x: 1012 }}
               rowClassName={(t) => (ABNORMAL_STATUS.has(t.status) ? 'row-abnormal' : '')}
               pagination={{
                 pageSize: 20,
@@ -606,6 +641,7 @@ export function BoardPage() {
                             setKeyword('');
                             setStatus('');
                             setOnlyAbnormal(false);
+                            setReviewFilter('all');
                           }}
                         >
                           清除筛选

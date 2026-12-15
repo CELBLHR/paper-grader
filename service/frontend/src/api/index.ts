@@ -14,6 +14,7 @@ import type {
   Settings,
   Team,
   TeamReport,
+  TeamReportUpdate,
 } from '../types';
 import * as mock from '../mock/store';
 import * as rubricMock from '../mock/rubrics';
@@ -291,6 +292,32 @@ export const api = {
       return mock.mockReport(id, code);
     }
     return http<TeamReport>(`/api/teams/${id}/${code}`);
+  },
+
+  async updateTeamReport(
+    id: string,
+    code: string,
+    payload: TeamReportUpdate,
+  ): Promise<TeamReport> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockUpdateTeamReport(id, code, payload);
+    }
+    return http<TeamReport>(`/api/teams/${id}/${code}/report`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async resetTeamReport(id: string, code: string): Promise<TeamReport> {
+    if (getSource() === 'mock') {
+      await latency();
+      return mock.mockResetTeamReport(id, code);
+    }
+    return http<TeamReport>(`/api/teams/${id}/${code}/report/reset`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
   },
 
   // ── 评分细则（契约 B，2026-12-15）────────────────────────────────────────

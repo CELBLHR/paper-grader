@@ -4,6 +4,10 @@ import type {
   IdentifyResponse,
   Progress,
   Team,
+  TeamReport,
+  TeamReportBody,
+  TeamReportItemUpdate,
+  TeamReportUpdate,
   TeamStatus,
 } from '../types';
 import {
@@ -12,7 +16,11 @@ import {
   MOCK_TEAMS,
   computeStats,
   identifyFixture,
-  makeMockReport,
+  makeMockAi,
+  makeMockMarkdown,
+  makeMockReportBody,
+  makeMockRubric,
+  syncMockConclusion,
 } from './fixtures';
 import { mockListRubrics, mockSetRubricUsage } from './rubrics';
 import { ApiError } from '../lib/apiError';
@@ -30,13 +38,40 @@ interface RunState {
   timer: ReturnType<typeof setInterval> | null;
 }
 
+interface ManualRecord {
+  reviewer: string;
+  note: string;
+  at: string;
+  report: TeamReportBody;
+}
+
 const state = {
   batches: structuredClone(MOCK_BATCHES) as Batch[],
   teams: structuredClone(MOCK_TEAMS) as Record<string, Team[]>,
   identify: { 'b20261207-04': identifyFixture() } as Record<string, IdentifyResponse>,
   runs: {} as Record<string, RunState>,
+  /** key = `${bid}/${code}`；人工复核覆盖与 AI 原总分（reset 用） */
+  manuals: {} as Record<string, ManualRecord>,
+  aiTotals: {} as Record<string, number>,
   seq: 0,
 };
+
+const manualKey = (bid: string, code: string) => `${bid}/${code}`;
+const charLen = (s: string) => [...s].length;
+
+function isScoredTeam(t: Team): boolean {
+  return ['verified', 'rendered', 'done', 'edited'].includes(t.status) && t.total !== null;
+}
+
+function decorateTeam(t: Team, bid: string): Team {
+  const manual = state.manuals[manualKey(bid, t.code)];
+  return {
+    ...t,
+    reviewed: Boolean(manual),
+    manual_by: manual?.reviewer || null,
+    manual_at: manual?.at || null,
+  };
+}
 
 function syncStats(batch: Batch): Batch {
   const teams = state.teams[batch.id];
@@ -75,7 +110,7 @@ export function mockGetBatch(id: string): Batch | undefined {
 }
 
 export function mockTeams(id: string): Team[] {
-  return (state.teams[id] ?? []).map((t) => ({ ...t }));
+  return (state.teams[id] ?? []).map((t) => decorateTeam(t, id));
 }
 
 export function mockIdentify(id: string): IdentifyResponse {
@@ -273,16 +308,205 @@ export function mockProgress(id: string): Progress {
   };
 }
 
-export function mockReport(id: string, code: string) {
+export function mockReport(id: string, code: string): TeamReport {
   const batch = state.batches.find((x) => x.id === id);
   if (!batch) throw new Error('批次不存在');
   const team = (state.teams[id] ?? []).find((t) => t.code === code);
   if (!team) throw new Error('队伍不存在');
+
+  const key = manualKey(id, code);
+  const manual = state.manuals[key];
+  const scored = isScoredTeam(team);
+  const aiTotal = scored ? (state.aiTotals[key] ?? team.total ?? 0) : 0;
+  const ai = scored ? makeMockAi(aiTotal) : null;
+  const report = scored ? (manual ? structuredClone(manual.report) : makeMockReportBody(aiTotal)) : null;
+  const markdown =
+    scored && report
+      ? makeMockMarkdown(
+          team,
+          batch.name,
+          report,
+          manual ? { reviewer: manual.reviewer, at: manual.at } : null,
+        )
+      : null;
+
   return {
     batch_id: id,
-    team: { ...team },
-    ...makeMockReport(team, batch.name),
+    team: decorateTeam(team, id),
+    report_markdown: markdown,
+    has_pdf: scored,
+    run_dir: scored
+      ? `F:\\…\\data/products/grader-out/agent/runs/${team.code}/20261207-023012-ab12`
+      : null,
+    manual: manual ? { reviewer: manual.reviewer, note: manual.note, at: manual.at } : null,
+    rubric: scored ? makeMockRubric() : null,
+    report,
+    ai,
   };
+}
+
+export function mockUpdateTeamReport(
+  id: string,
+  code: string,
+  payload: TeamReportUpdate,
+): TeamReport {
+  const batch = state.batches.find((x) => x.id === id);
+  if (!batch) throw new ApiError('批次不存在', 404);
+  const team = (state.teams[id] ?? []).find((t) => t.code === code);
+  if (!team) throw new ApiError('队伍不存在', 404);
+  if (!isScoredTeam(team)) throw new ApiError('该队还没有评分报告，无法人工复核', 400);
+
+  const key = manualKey(id, code);
+  const existing = state.manuals[key];
+  const aiTotal = state.aiTotals[key] ?? team.total ?? 0;
+  const report: TeamReportBody = existing
+    ? structuredClone(existing.report)
+    : makeMockReportBody(aiTotal);
+  const errors: string[] = [];
+
+  let reviewer = existing?.reviewer ?? '';
+  if (payload.reviewer !== undefined) {
+    if (typeof payload.reviewer !== 'string') errors.push('reviewer 必须是字符串');
+    else reviewer = payload.reviewer.trim();
+  }
+  if (charLen(reviewer) > 50) errors.push('复核人不能超过 50 字');
+
+  let note = existing?.note ?? '';
+  if (payload.note !== undefined) {
+    if (typeof payload.note !== 'string') errors.push('note 必须是字符串');
+    else note = payload.note.trim();
+  }
+  if (charLen(note) > 200) errors.push('复核说明不能超过 200 字');
+
+  const byCode = new Map(report.items.map((it) => [it.code, it]));
+
+  if (payload.items !== undefined) {
+    if (!Array.isArray(payload.items)) throw new ApiError('保存失败', 400, 'items 必须是数组');
+    for (const raw of payload.items as TeamReportItemUpdate[]) {
+      if (!raw || typeof raw !== 'object' || typeof raw.code !== 'string') {
+        errors.push('items 里的每一项都必须包含 code');
+        continue;
+      }
+      const item = byCode.get(raw.code);
+      if (!item) {
+        errors.push(`未知指标 ${raw.code}`);
+        continue;
+      }
+
+      let scoreValid = true;
+      if (raw.score !== undefined) {
+        if (typeof raw.score !== 'number' || !Number.isFinite(raw.score)) {
+          errors.push(`${raw.code} 的得分不是数字`);
+          scoreValid = false;
+        } else if (!Number.isInteger(raw.score)) {
+          errors.push(`硬校验不通过，未保存：${raw.code} 的得分必须是整数`);
+          scoreValid = false;
+        } else if (raw.score < 0 || raw.score > item.full) {
+          errors.push(`硬校验不通过，未保存：${raw.code} 的分数 ${raw.score} 超出 0–${item.full}`);
+          scoreValid = false;
+        } else {
+          item.score = raw.score;
+        }
+      }
+
+      let bandValid = true;
+      if (raw.band !== undefined) {
+        if (typeof raw.band !== 'string') {
+          errors.push(`${raw.code} 的档位必须是字符串`);
+          bandValid = false;
+        } else if (!(raw.band in item.bands)) {
+          const valid = Object.keys(item.bands)
+            .map((b) => `'${b}'`)
+            .join(', ');
+          errors.push(`${raw.code} 的档位 '${raw.band}' 不在细则档位 [${valid}] 里`);
+          bandValid = false;
+        } else {
+          item.band = raw.band;
+        }
+      }
+
+      for (const [field, label, limit] of [
+        ['evidence', '核心依据', 150],
+        ['deduction', '主要扣分点', 150],
+        ['advice', '改进建议', 150],
+      ] as const) {
+        const value = raw[field];
+        if (value === undefined) continue;
+        if (typeof value !== 'string') {
+          errors.push(`${raw.code} 的 ${field} 必须是字符串`);
+          continue;
+        }
+        if (charLen(value) > limit) {
+          errors.push(`${raw.code} 的 ${field} 超过 ${limit} 字（${charLen(value)}）`);
+          continue;
+        }
+        item[field] = value;
+      }
+
+      const range = item.bands[item.band];
+      if (scoreValid && bandValid && range) {
+        const score = item.score;
+        if (score < range[0] || score > range[1]) {
+          errors.push(
+            `硬校验不通过，未保存：${raw.code} ${score} 不在 ${item.band}[${range[0]},${range[1]}]`,
+          );
+        }
+      }
+    }
+  }
+
+  if (payload.sections !== undefined) {
+    const sections = payload.sections as unknown;
+    if (!sections || typeof sections !== 'object' || Array.isArray(sections)) {
+      throw new ApiError('保存失败', 400, 'sections 必须是对象');
+    }
+    for (const [key, value] of Object.entries(sections)) {
+      if (!(key in report.sections)) continue;
+      if (typeof value !== 'string') {
+        errors.push(`第 ${key} 节内容必须是字符串`);
+        continue;
+      }
+      if (charLen(value) > 1500) {
+        errors.push(`第 ${key} 节超过 1500 字（${charLen(value)}）`);
+        continue;
+      }
+      report.sections[key] = { ...report.sections[key], text: value };
+    }
+  }
+
+  if (errors.length) throw new ApiError('保存失败', 400, errors.join('；'));
+
+  const oldTotal = report.total;
+  const newTotal = report.items.reduce((sum, it) => sum + it.score, 0);
+  const sec7 = report.sections['7'];
+  if (sec7) {
+    report.sections['7'] = {
+      ...sec7,
+      text: syncMockConclusion(sec7.text, oldTotal, newTotal),
+    };
+  }
+  report.total = newTotal;
+
+  const at = new Date().toISOString();
+  state.manuals[key] = { reviewer, note, at, report };
+  state.aiTotals[key] = aiTotal;
+  team.total = newTotal;
+
+  return mockReport(id, code);
+}
+
+export function mockResetTeamReport(id: string, code: string): TeamReport {
+  const batch = state.batches.find((x) => x.id === id);
+  if (!batch) throw new ApiError('批次不存在', 404);
+  const team = (state.teams[id] ?? []).find((t) => t.code === code);
+  if (!team) throw new ApiError('队伍不存在', 404);
+  if (!isScoredTeam(team)) throw new ApiError('该队还没有评分报告', 400);
+
+  const key = manualKey(id, code);
+  const aiTotal = state.aiTotals[key] ?? team.total;
+  delete state.manuals[key];
+  if (aiTotal !== null) team.total = aiTotal;
+  return mockReport(id, code);
 }
 
 // 让“第二批”开箱就在跑：页面一打开就能看到进度态

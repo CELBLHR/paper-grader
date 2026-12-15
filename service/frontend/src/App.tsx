@@ -8,6 +8,7 @@ import { NewBatchPage } from './pages/NewBatch';
 import { IdentifyPage } from './pages/Identify';
 import { BoardPage } from './pages/Board';
 import { ReportPage } from './pages/Report';
+import { ManualReviewPage } from './pages/ManualReview';
 import { RubricListPage } from './pages/RubricList';
 import { RubricImportPage } from './pages/RubricImport';
 import { RubricDetailPage } from './pages/RubricDetail';
@@ -42,6 +43,7 @@ export function AppRoutes() {
         <Route path="/batches/:bid" element={<BoardPage />} />
         <Route path="/batches/:bid/identify" element={<IdentifyPage />} />
         <Route path="/batches/:bid/teams/:code" element={<ReportPage />} />
+        <Route path="/batches/:bid/teams/:code/review" element={<ManualReviewPage />} />
         <Route path="/rubrics" element={<RubricListPage />} />
         <Route path="/rubrics/import" element={<RubricImportPage />} />
         <Route path="/rubrics/:rid" element={<RubricDetailPage />} />

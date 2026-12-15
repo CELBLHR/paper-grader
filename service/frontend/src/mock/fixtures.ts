@@ -1,10 +1,16 @@
 import type {
+  BandRange,
   Batch,
   IdentifyPayload,
   IdentifyResponse,
   IdentifyTeam,
   Stats,
   Team,
+  TeamReportAi,
+  TeamReportBody,
+  TeamReportItem,
+  TeamReportManual,
+  TeamReportRubric,
   TeamStatus,
 } from '../types';
 
@@ -532,4 +538,180 @@ export function makeMockReport(team: Team, batchName: string) {
 export function cloneIdentifyFor(batchId: string): IdentifyResponse {
   void batchId;
   return identifyFixture();
+}
+
+// ── 人工复核：mock 的结构化报告（与真实后端 report / ai / rubric 同形）──────
+
+const DEDUCTION: Record<string, string> = {
+  A1: '高反光区域的扫描策略未说明；点云拼接精度缺少数据支撑。',
+  A2: '倒角特征有简化，缺少关键曲面的精度统计。',
+  A3: '仿真环节描述偏简略，流程之间的数据传递说明不足。',
+  A4: '缺少网格无关性验证和对比工况。',
+  B1: '创新点集中在结构减重，功能拓展不足；参数化调整过程描述一般。',
+  B2: '仅单工况验证，缺少疲劳与振动工况的数据支撑。',
+  C1: '需求分析主要来自二手资料，缺少与使用方确认的记录。',
+  C2: '未说明批量生产与产线改造的投入，效益测算依据偏少。',
+  D1: '部分图表缺少编号与标题；参考文献格式不统一，英文文献仅 1 条。',
+  D2: '第 3、4 章存在重复表述，部分结论缺少数据支撑。',
+};
+
+const ADVICE: Record<string, string> = {
+  A1: '补充拼接误差与点密度指标，并说明高反光区域的参数设置。',
+  A2: '补充关键曲面的偏差统计表和特征完整性说明。',
+  A3: '补充各环节输入输出数据及仿真边界条件的来源说明。',
+  A4: '补充网格无关性验证，并增加典型工况的对比分析。',
+  B1: '补充拓扑优化约束条件与迭代过程，考虑多工况联合优化。',
+  B2: '补充多工况对比，给出安全系数与寿命评估。',
+  C1: '补充与参赛队或使用方的需求确认记录。',
+  C2: '补充成本构成、批量条件与投资回收期的测算。',
+  D1: '补齐图表编号与标题，按 GB/T 7714 统一参考文献格式。',
+  D2: '精简重复内容，为关键结论补充数据或图表依据。',
+};
+
+const REPORT_SECTION_NUM: Record<string, string> = {
+  '3': '三',
+  '4': '四',
+  '5': '五',
+  '6': '六',
+  '7': '七',
+};
+
+function bandObject(code: string): Record<string, BandRange> {
+  const out: Record<string, BandRange> = {};
+  for (const [name, lo, hi] of BANDS[code] ?? []) out[name] = [lo, hi];
+  return out;
+}
+
+export function makeMockRubric(): TeamReportRubric {
+  return {
+    id: RUBRIC.id,
+    total: RUBRIC.total,
+    bands: ['优', '良', '中', '差'],
+    groups: RUBRIC.groups.map((g) => ({ ...g, members: [...g.members] })),
+    indicators: RUBRIC.indicators.map((ind) => ({
+      ...ind,
+      bands: bandObject(ind.code),
+    })),
+  };
+}
+
+export function makeMockReportBody(total: number): TeamReportBody {
+  const scores = allocate(total);
+  const items: TeamReportItem[] = RUBRIC.indicators.map((ind) => {
+    const score = scores[ind.code] ?? 0;
+    const band = bandOf(ind.code, score);
+    return {
+      code: ind.code,
+      name: ind.name,
+      full: ind.full,
+      bands: bandObject(ind.code),
+      score,
+      band,
+      evidence: EVIDENCE[ind.code] ?? '',
+      deduction: DEDUCTION[ind.code] ?? BAND_NOTE[band] ?? '',
+      advice: ADVICE[ind.code] ?? '',
+    };
+  });
+  return {
+    items,
+    total,
+    sections: {
+      '3': {
+        title: '主要优点（≤5 条）',
+        text: '1. 完整覆盖扫描、重构、优化与仿真验证全流程；\n2. 优化前后质量对比数据清晰；\n3. 报告结构完整，图表较规范。',
+      },
+      '4': {
+        title: '关键扣分点（≤5 条）',
+        text: '1. 高反光区域的处理策略缺少说明；\n2. 部分图表缺少编号与标题；\n3. 参考文献格式不统一。',
+      },
+      '5': {
+        title: '改进建议（≤5 条）',
+        text: '1. 补充拼接误差与网格无关性验证；\n2. 按 GB/T 7714 统一参考文献格式；\n3. 补充疲劳与振动工况的验证数据。',
+      },
+      '6': {
+        title: '总体评价（简洁）',
+        text: '报告结构完整，技术路线清晰，完成了从逆向建模到设计优化的闭环；创新性与验证充分性仍有提升空间。',
+      },
+      '7': {
+        title: '最终结论（含总分）',
+        text: `报告整体按评分标准完成评分，建议结合复核意见确认后提交。\n最终得分：**${total}/100**`,
+      },
+    },
+  };
+}
+
+export function makeMockAi(total: number): TeamReportAi {
+  const body = makeMockReportBody(total);
+  return {
+    total,
+    items: Object.fromEntries(body.items.map((it) => [it.code, { score: it.score, band: it.band }])),
+  };
+}
+
+/** 与后端 _sync_conclusion 一致：第七节“最终得分”仍等于旧总分时，才跟随新总分 */
+export function syncMockConclusion(text: string, oldTotal: number, newTotal: number): string {
+  const re = /(最终得分\s*[:：]?\s*\*{0,2}\s*)(\d+(?:\.\d+)?)(\s*\/\s*\d+\s*\*{0,2})/g;
+  return text.replace(re, (m, pre: string, num: string, post: string) =>
+    Number(num) === oldTotal ? `${pre}${newTotal}${post}` : m,
+  );
+}
+
+export function makeMockMarkdown(
+  team: Team,
+  batchName: string,
+  report: TeamReportBody,
+  manual: Pick<TeamReportManual, 'reviewer' | 'at'> | null,
+): string {
+  const cell = (s: unknown) =>
+    String(s ?? '')
+      .replace(/\|/g, '\\|')
+      .replace(/\n+/g, ' ');
+  const itemRows = report.items
+    .map(
+      (it) =>
+        `| ${it.code} ${it.name} | ${it.full} | ${it.score} | ${it.band} | ${cell(it.evidence)} | ${cell(
+          it.deduction,
+        )} | ${cell(it.advice)} |`,
+    )
+    .join('\n');
+  const groupRows = RUBRIC.groups
+    .map((g) => {
+      const sum = g.members.reduce(
+        (s, code) => s + (report.items.find((it) => it.code === code)?.score ?? 0),
+        0,
+      );
+      return `| ${g.code} ${g.name} | ${g.full} | ${sum} |`;
+    })
+    .join('\n');
+  const reviewer = manual?.reviewer?.trim() ?? '';
+  const reviewDate = (manual?.at ?? '').slice(0, 10);
+  const reviewedBy = [reviewer, reviewDate].filter(Boolean).join(' ');
+  const lines = [
+    '# 《技术报告》评分报告',
+    '',
+    `> 参赛队：${team.code}　${team.school}　·　批次：${batchName}`,
+    '> 评分方式：AI 阅卷（阅读报告与关键图表后逐项打分，并自动核对分数）',
+  ];
+  if (reviewedBy) lines.push(`> **人工复核**：${reviewedBy}`);
+  lines.push(
+    '',
+    '## 一、二级指标评分明细表',
+    '',
+    '| 二级指标 | 满分 | 得分 | 档位 | 核心依据 | 主要扣分点 | 改进建议 |',
+    '| --- | ---: | ---: | --- | --- | --- | --- |',
+    itemRows,
+    '',
+    '## 二、分数汇总',
+    '',
+    '| 一级指标 | 满分 | 得分 |',
+    '| --- | ---: | ---: |',
+    groupRows,
+    `| **总分** | **${RUBRIC.total}** | **${report.total}** |`,
+    '',
+  );
+  for (const key of ['3', '4', '5', '6', '7']) {
+    const sec = report.sections[key];
+    lines.push(`## ${REPORT_SECTION_NUM[key]}、${sec?.title ?? ''}`, '', sec?.text ?? '', '');
+  }
+  return lines.join('\n');
 }

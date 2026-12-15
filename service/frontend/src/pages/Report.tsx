@@ -1,16 +1,18 @@
 import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Skeleton, Tooltip } from 'antd';
 import {
   DownloadOutlined,
+  EditOutlined,
   ExportOutlined,
   FileExcelOutlined,
   FileTextOutlined,
+  UndoOutlined,
 } from '@ant-design/icons';
 import type { Team } from '../types';
-import { api, fileUrl, getSource } from '../api';
-import { extractToc, fmtScore, fmtSecs } from '../lib/format';
+import { api, ApiError, fileUrl, getSource } from '../api';
+import { extractToc, fmtScore, fmtSecs, fmtTime } from '../lib/format';
 import { fontMeta, hasScore, teamStatusMeta, verifyMeta } from '../lib/status';
 import { PageHeader } from '../components/PageHeader';
 import { Pill } from '../components/Pill';
@@ -93,7 +95,9 @@ function MetaStrip({ team }: { team: Team }) {
 
 export function ReportPage() {
   const { bid = '', code = '' } = useParams();
-  const { message } = AntApp.useApp();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { message, modal } = AntApp.useApp();
   const reportQ = useQuery({
     queryKey: ['report', bid, code],
     queryFn: () => api.getTeamReport(bid, code),
@@ -104,6 +108,31 @@ export function ReportPage() {
   const markdown = data?.report_markdown ?? '';
   const toc = useMemo(() => extractToc(markdown).filter((i) => i.level === 2), [markdown]);
   const meta = team ? teamStatusMeta(team.status) : null;
+  const manual = data?.manual ?? null;
+  const canReview = Boolean(data?.report && data?.rubric && team && hasScore(team));
+
+  const resetReview = () => {
+    modal.confirm({
+      title: '恢复 AI 原判',
+      content: '将丢弃人工复核的分数与文字，恢复为 AI 原判并重新生成 PDF。此操作不能撤销。',
+      okText: '恢复 AI 原判',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const res = await api.resetTeamReport(bid, code);
+          qc.setQueryData(['report', bid, code], res);
+          void qc.invalidateQueries({ queryKey: ['teams', bid] });
+          void qc.invalidateQueries({ queryKey: ['batch', bid] });
+          message.success('已恢复 AI 原判');
+        } catch (e) {
+          message.error(
+            e instanceof ApiError ? e.detail || e.message : '恢复失败，请稍后重试',
+          );
+        }
+      },
+    });
+  };
 
   if (reportQ.isLoading) {
     return (
@@ -149,12 +178,40 @@ export function ReportPage() {
             {meta && <Pill tone={meta.tone}>{meta.label}</Pill>}
           </>
         }
-        sub={<span>评分报告在线预览</span>}
+        sub={
+          <span>
+            评分报告在线预览
+            {manual && (
+              <>
+                <span className="sep">·</span>
+                <Tooltip title={manual.note ? `复核说明：${manual.note}` : undefined}>
+                  <span style={{ color: '#3a414c' }}>
+                    已人工复核
+                    {manual.reviewer ? ` · ${manual.reviewer}` : ''} · {fmtTime(manual.at)}
+                  </span>
+                </Tooltip>
+              </>
+            )}
+          </span>
+        }
         actions={
           <>
-            {data?.has_pdf && (
+            {canReview && (
               <Button
                 type="primary"
+                icon={<EditOutlined />}
+                onClick={() => navigate(`/batches/${bid}/teams/${code}/review`)}
+              >
+                人工复核
+              </Button>
+            )}
+            {manual && (
+              <Button icon={<UndoOutlined />} onClick={resetReview}>
+                恢复 AI 原判
+              </Button>
+            )}
+            {data?.has_pdf && (
+              <Button
                 icon={<DownloadOutlined />}
                 onClick={() => openPdf(bid, code, true, (m) => message.info(m))}
               >
