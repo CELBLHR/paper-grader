@@ -88,6 +88,35 @@ function codeMentioned(errors: string[], code: string): boolean {
   }
 }
 
+function bodyFontExpect(c: RubricCheck) {
+  return (c.expect ?? []).find((e) => e.role === 'body');
+}
+
+/**
+ * 判断两个自动核对项是否语义等价。
+ * 服务端模型抽取的 check id 可能带 d1_/d2_ 前缀（如 d1_font_profile），
+ * 不能只比较 id 与 available_checks 的模板 id 是否相同。
+ */
+function sameCheck(a: RubricCheck, b: RubricCheck): boolean {
+  if (a.type !== b.type) return false;
+  if (a.type === 'text_length') {
+    return (
+      a.target === b.target && a.op === b.op && Number(a.value) === Number(b.value)
+    );
+  }
+  if (a.type === 'pdf_font_profile') {
+    const x = bodyFontExpect(a);
+    const y = bodyFontExpect(b);
+    return (
+      !!x &&
+      !!y &&
+      x.family === y.family &&
+      Number(x.size_pt) === Number(y.size_pt)
+    );
+  }
+  return false;
+}
+
 export function RubricDetailPage() {
   const { rid = '' } = useParams();
   const navigate = useNavigate();
@@ -853,7 +882,7 @@ export function RubricDetailPage() {
               <div className="avail-checks">
                 <div className="avail-title">可添加的自动核对项</div>
                 {availableChecks.map((a) => {
-                  const present = form.checks.some((c) => c.id === a.default_item.id);
+                  const present = form.checks.some((c) => sameCheck(c, a.default_item));
                   return (
                     <div className="avail-row" key={`${a.type}-${a.default_item.id}`}>
                       <div style={{ minWidth: 0 }}>

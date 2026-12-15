@@ -154,7 +154,7 @@ function baseStructure(): RubricStructure {
 function baseChecks(fontExpect: RubricFontExpect[]): RubricCheck[] {
   return [
     {
-      id: 'body_wordcount',
+      id: 'd2_body_wordcount',
       type: 'text_length',
       desc: '正文字数不少于 4000 字',
       target: 'body',
@@ -164,7 +164,7 @@ function baseChecks(fontExpect: RubricFontExpect[]): RubricCheck[] {
       enabled: true,
     },
     {
-      id: 'font_profile',
+      id: 'd1_font_profile',
       type: 'pdf_font_profile',
       desc: '正文字体为仿宋四号',
       expect: structuredClone(fontExpect),
