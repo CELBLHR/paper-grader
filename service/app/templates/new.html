@@ -9,7 +9,7 @@
 
 <form class="card" method="post" action="/batches" enctype="multipart/form-data">
   <label>
-    <span>安装包（.zip，单次上限 {{ max_mb // 1024 }} GB）<b class="req">*</b></span>
+    <span>安装包（.zip，单次上限 {{ max_gb }} GB）<b class="req">*</b></span>
     <input type="file" name="zip_file" accept=".zip" required>
     <small>演示机上建议按组打包（每组约 1 GB）。超过上限会被直接拒绝，不会白传。</small>
   </label>

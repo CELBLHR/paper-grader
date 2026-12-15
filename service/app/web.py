@@ -35,7 +35,6 @@ from . import auth, db, entry, identify, ingest, reports, repo, rubrics, state, 
 BASE = Path(__file__).resolve().parent
 DB_PATH = paths.SERVICE_DATA / "grader.db"
 UPLOADS = paths.SERVICE_DATA / "uploads"
-MAX_UPLOAD_MB = 8192
 
 app = FastAPI(title="参赛论文批改服务", docs_url="/api/docs")
 templates = Jinja2Templates(directory=str(BASE / "templates"))
@@ -297,6 +296,7 @@ def new_batch(request: Request):
         conn.close()
     return templates.TemplateResponse(request, "new.html",
                                       {"max_mb": int(storage.settings.MAX_UPLOAD_GB * 1024),
+                                       "max_gb": f"{storage.settings.MAX_UPLOAD_GB:g}",
                                        "rubrics": active})
 
 
@@ -764,6 +764,18 @@ def api_progress(bid: str):
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "db": DB_PATH.exists()}
+
+
+@app.get("/api/settings")
+def api_settings():
+    """运行期生效的限额（前端文案用这个，不要写死）。
+    改了 GRADER_MAX_UPLOAD_GB 这类环境变量并重启后，这里会跟着变。"""
+    return {
+        "max_upload_gb": storage.settings.MAX_UPLOAD_GB,
+        "min_free_gb": storage.settings.MIN_FREE_GB,
+        "max_rubric_pdf_mb": rubrics.MAX_PDF_BYTES // (1024 * 1024),
+        "max_rubric_pdf_pages": rubrics.MAX_PAGES,
+    }
 
 
 @app.get("/api/batches")

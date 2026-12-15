@@ -103,6 +103,15 @@ def main():
         r = client.get("/")
         check(r.status_code == 200, "登录后首页可访问")
 
+        # 运行期限额对外可见（前端文案用 /api/settings，不能写死 6 GB）
+        from app import storage
+        r = client.get("/api/settings")
+        check(r.status_code == 200 and r.json().get("max_upload_gb") == storage.settings.MAX_UPLOAD_GB,
+              f"/api/settings 给出真实上传上限（{r.json().get('max_upload_gb') if r.status_code == 200 else r.status_code}）")
+        r = client.get("/batches/new")
+        check(r.status_code == 200 and f"{storage.settings.MAX_UPLOAD_GB:g} GB" in r.text,
+              "旧新建页显示的是当前上限，不是写死的 6/8 GB")
+
         print("③ 报告在线阅读")
         r = client.get(f"/teams/{bid}/C001")
         check(r.status_code == 200, f"报告页 200（{r.status_code}）")
