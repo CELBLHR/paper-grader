@@ -67,9 +67,10 @@ def load_rubric(rubric_id="intl-2026-r1", policy_id=None):
 
 def get_font_check(r: dict):
     """从 r.get("checks") 提取 type=="pdf_font_profile" 的 body 项：
-    返回 {"family": str, "size_pt": float, "feeds": list[str]}；未配置返回 None。"""
+    返回 {"family": str, "size_pt": float, "feeds": list[str]}；未配置返回 None。
+    关闭的检查项（enabled is False）不参与。"""
     for ck in (r.get("checks") or []):
-        if ck.get("type") != "pdf_font_profile":
+        if ck.get("type") != "pdf_font_profile" or ck.get("enabled") is False:
             continue
         feeds = list(ck.get("feeds") or [])
         for item in (ck.get("expect") or []):
@@ -89,8 +90,10 @@ def get_font_check(r: dict):
 
 def get_wordcount_check(r: dict):
     """从 r.get("checks") 提取 type=="text_length"：
-    返回 {"op": str, "value": int, "feeds": list[str]}；未配置返回 None。"""
-    checks = [ck for ck in (r.get("checks") or []) if ck.get("type") == "text_length"]
+    返回 {"op": str, "value": int, "feeds": list[str]}；未配置返回 None。
+    关闭的检查项（enabled is False）不参与。"""
+    checks = [ck for ck in (r.get("checks") or [])
+              if ck.get("type") == "text_length" and ck.get("enabled") is not False]
     if not checks:
         return None
     # 优先取 target == body 的那条，否则取第一条

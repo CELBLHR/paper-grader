@@ -175,6 +175,34 @@ def main():
           "无字数 check → 不写字数阈值指引")
     check("**100**" not in prompt_no, "无 checks prompt 输出契约总分非 100")
 
+    print("\n== 3b. enabled=false 的检查项不参与 ==")
+    import copy
+    dis = copy.deepcopy(hetero)
+    for ck in dis["checks"]:
+        ck["enabled"] = False
+    check(config.get_font_check(dis) is None, "enabled=false → get_font_check 返回 None")
+    check(config.get_wordcount_check(dis) is None, "enabled=false → get_wordcount_check 返回 None")
+    prompt_dis = grading_agent.build_system_prompt(dis, p0)
+    check("档位只能取" not in prompt_dis, "disabled 字体 check → prompt 不写字体硬约束")
+    check("本细则未设字数硬门槛" in prompt_dis, "disabled 字数 check → prompt 明确无字数硬门槛")
+    # 第一条关闭、第二条启用的同类检查：应取后面启用的那条
+    mix2 = {"checks": [
+        {"type": "pdf_font_profile", "enabled": False,
+         "expect": [{"role": "body", "family": "仿宋", "size_pt": 14}], "feeds": ["D1"]},
+        {"type": "pdf_font_profile", "enabled": True,
+         "expect": [{"role": "body", "family": "黑体", "size_pt": 16}], "feeds": ["D2"]},
+    ]}
+    got = config.get_font_check(mix2)
+    check(got is not None and got["family"] == "黑体" and got["feeds"] == ["D2"],
+          "跳过 disabled 的第一条，取后面启用的同类检查")
+    mix3 = {"checks": [
+        {"type": "text_length", "enabled": False, "op": ">=", "value": 4000, "feeds": ["D2"]},
+        {"type": "text_length", "enabled": True, "op": ">=", "value": 3000, "feeds": ["E1"]},
+    ]}
+    got3 = config.get_wordcount_check(mix3)
+    check(got3 == {"op": ">=", "value": 3000, "feeds": ["E1"]},
+          "字数检查跳过 disabled 的第一条，取后面启用的")
+
     # tool_count_words 无 checks → 无 verdict
     class FakeCtx:
         pass
