@@ -12,22 +12,32 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "config"))
-import paths
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402
+import config  # noqa: E402
 ROOT = paths.GRADER
 
 
 def load_rubric(rubric_id):
-    return yaml.safe_load((ROOT / "rubrics" / f"{rubric_id}.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load(config.resolve_rubric_path(rubric_id).read_text(encoding="utf-8"))
 
 
 NUM = r"(\d+(?:\.\d+)?)"
 
 
-def parse_indicators(md: str):
-    """抓 | A1 xxx | 12 | 8 | 良（7-9） | 这种行。容忍小数分，便于报出违规。"""
+def parse_indicators(md: str, codes=None):
+    """抓 | A1 xxx | 12 | 8 | 良（7-9） | 这种行。容忍小数分，便于报出违规。
+    指标 code 由细则动态生成（不再写死 A-D）。"""
     rows = {}
+    if codes:
+        ordered = sorted({str(c) for c in codes}, key=len, reverse=True)
+        code_pat = "|".join(re.escape(c) for c in ordered)
+        pat = re.compile(r"^\|\s*(" + code_pat + r")(?![A-Za-z0-9])[^|]*\|\s*"
+                         + NUM + r"\s*\|\s*" + NUM + r"\s*\|\s*([^|]*?)\s*\|")
+    else:
+        pat = re.compile(r"^\|\s*([A-D]\d)\b[^|]*\|\s*" + NUM + r"\s*\|\s*" + NUM + r"\s*\|\s*([^|]*?)\s*\|")
     for line in md.splitlines():
-        m = re.match(r"^\|\s*([A-D]\d)\b[^|]*\|\s*" + NUM + r"\s*\|\s*" + NUM + r"\s*\|\s*([^|]*?)\s*\|", line)
+        m = pat.match(line)
         if m:
             rows[m.group(1)] = {"full": float(m.group(2)),
                                 "score": float(m.group(3)),
@@ -54,7 +64,7 @@ def main(argv=None):
     ap.add_argument("--rubric", default="intl-2026-r1")
     ap.add_argument("--font-status", default=None,
                     choices=["pass", "fail", "unknown"],
-                    help="字体核验结论；fail 时强制 D1 档位落在 [中, 良]（首尾档之外）")
+                    help="字体核验结论；fail 时按细则 font check 的 feeds 约束目标指标档位（首尾档之外）")
     a = ap.parse_args(argv)
 
     r = load_rubric(a.rubric)
@@ -63,7 +73,7 @@ def main(argv=None):
     inds = {i["code"]: i for i in st["indicators"]}
     md = Path(a.report).read_text(encoding="utf-8")
 
-    rows = parse_indicators(md)
+    rows = parse_indicators(md, list(inds))
     print(f"校验 {Path(a.report).name}   细则 {r['id']}   总分上限 {r['total']}")
     print(f"解析到 {len(rows)} 项 / 应为 {len(inds)} 项")
 
@@ -97,21 +107,26 @@ def main(argv=None):
 
     print("\n--- 字体核验约束 ---")
     if a.font_status == "fail":
-        allowed = band_names[1:-1]          # 去掉首档（优）与末档（差）
-        d1 = rows.get("D1")
-        band_d1 = normalize_band(d1["band_raw"], band_names) if d1 else None
-        if band_d1 is None:
-            errors.append("字体不符，但 D1 档位无法解析，无法执行档位约束")
-            print("  [FAIL] 无法解析 D1 档位")
-        elif band_d1 not in allowed:
-            errors.append(f"字体不符时 D1 档位必须 ∈ {allowed}，实际为 {band_d1}")
-            print(f"  [FAIL] D1={band_d1}，字体不符时只允许 {allowed}")
+        fc = config.get_font_check(r)
+        if not fc or not fc.get("feeds"):
+            print("  [--]  本细则未配置字体核验目标指标，跳过字体档位约束")
         else:
-            print(f"  [OK  ] D1={band_d1}，在允许范围 {allowed} 内")
+            allowed = band_names[1:-1]          # 去掉首档与末档
+            for code in fc["feeds"]:
+                row = rows.get(code)
+                band_x = normalize_band(row["band_raw"], band_names) if row else None
+                if band_x is None:
+                    errors.append(f"字体不符，但 {code} 档位无法解析，无法执行档位约束")
+                    print(f"  [FAIL] 无法解析 {code} 档位")
+                elif band_x not in allowed:
+                    errors.append(f"字体不符时 {code} 档位必须 ∈ {allowed}，实际为 {band_x}")
+                    print(f"  [FAIL] {code}={band_x}，字体不符时只允许 {allowed}")
+                else:
+                    print(f"  [OK  ] {code}={band_x}，在允许范围 {allowed} 内")
     elif a.font_status == "pass":
-        print("  [OK  ] 字体符合，D1 不受档位约束")
+        print("  [OK  ] 字体符合，目标指标不受档位约束")
     else:
-        print("  [--]  字体未核验，D1 不受约束")
+        print("  [--]  字体未核验，目标指标不受约束")
 
     print("\n--- 一级加和 ---")
     total = 0

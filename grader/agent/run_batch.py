@@ -86,6 +86,7 @@ def main():
     ap.add_argument("--codes", default=None)
     ap.add_argument("--redo", action="store_true")
     ap.add_argument("--max-tokens", type=int, default=500_000)
+    ap.add_argument("--rubric", default="intl-2026-r1")
     ap.add_argument("--no-auto-retry", dest="auto_retry", action="store_false",
                     help="超预算时不自动加倍重试")
     ap.add_argument("--dry", action="store_true")
@@ -135,21 +136,24 @@ def main():
 
     def one(c):
         code = c["team"][:4]
-        res = ga.run(c["_path"], max_tokens=a.max_tokens, verbose=False, label=code)
+        res = ga.run(c["_path"], max_tokens=a.max_tokens, verbose=False,
+                     label=code, rubric=a.rubric)
 
         # 两类失败，处理方式不同：
         #   infra_error —— 网络/API 瞬时故障，与材料无关 → **同预算**再试一次
         #   over_budget —— 算力不够（图多/正文长）→ 逐级**升预算**
         if res["status"] == "infra_error" and a.auto_retry:
             print(f"    {code} 基础设施故障（网络/API），同预算重试")
-            res = ga.run(c["_path"], max_tokens=a.max_tokens, verbose=False, label=code)
+            res = ga.run(c["_path"], max_tokens=a.max_tokens, verbose=False,
+                         label=code, rubric=a.rubric)
 
         if res["status"] == "over_budget" and a.auto_retry:
             # 实测 D006（106 页 / 60 个图页）400k、800k 都不够，需要第三档。
             for mult in (2, 3):
                 budget = a.max_tokens * mult
                 print(f"    {code} 超预算，以 {budget // 1000}k 预算重试")
-                res = ga.run(c["_path"], max_tokens=budget, verbose=False, label=code)
+                res = ga.run(c["_path"], max_tokens=budget, verbose=False,
+                             label=code, rubric=a.rubric)
                 if res["status"] != "over_budget":
                     break
         return code, res

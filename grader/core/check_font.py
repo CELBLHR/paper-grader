@@ -17,7 +17,8 @@ import collections
 import re
 from pathlib import Path
 
-EXPECT = {"family": "仿宋", "size_pt": 14.0}   # 细则：正文仿宋四号
+DEFAULT_EXPECT = {"family": "仿宋", "size_pt": 14.0}   # 细则默认：正文仿宋四号
+EXPECT = DEFAULT_EXPECT                                # 向后兼容别名
 MIN_COVERAGE = 0.60
 SIZE_TOL = 0.5
 # 标称字号的合理区间。超出说明这份 PDF 用了非标准页面或整体缩放，
@@ -48,17 +49,34 @@ def family_of(raw: str):
     return ALIAS.get(key)
 
 
-def _verdict(family, size, coverage):
+def _norm_expect(expect):
+    e = dict(DEFAULT_EXPECT)
+    if expect:
+        if expect.get("family") is not None:
+            e["family"] = str(expect["family"])
+        if expect.get("size_pt") is not None:
+            try:
+                e["size_pt"] = float(expect["size_pt"])
+            except (TypeError, ValueError):
+                pass
+        if expect.get("label"):
+            e["label"] = str(expect["label"])
+    return e
+
+
+def _verdict(family, size, coverage, expect=None):
+    exp = _norm_expect(expect)
     if not (PLAUSIBLE_SIZE[0] <= size <= PLAUSIBLE_SIZE[1]):
         return "unknown", f"标称正文字号 {size}pt 不在合理区间（可能为非标准页面或整体缩放），不判断"
     if coverage < MIN_COVERAGE:
         return "unknown", f"正文主体字体占比仅 {coverage:.0%}，混排过多，不下结论"
     if family is None:
         return "unknown", "字体名无法识别（子集名或 CIDFont）"
-    if family != EXPECT["family"]:
-        return "fail", f"正文字体为「{family}」，细则要求「{EXPECT['family']}」"
-    if abs(size - EXPECT["size_pt"]) > SIZE_TOL:
-        return "fail", f"正文字号 {size}pt，细则要求 {EXPECT['size_pt']}pt（四号）"
+    if family != exp["family"]:
+        return "fail", f"正文字体为「{family}」，细则要求「{exp['family']}」"
+    if abs(size - exp["size_pt"]) > SIZE_TOL:
+        label = f"（{exp['label']}）" if exp.get("label") else ""
+        return "fail", f"正文字号 {size}pt，细则要求 {exp['size_pt']}pt{label}"
     return "pass", ""
 
 
@@ -83,18 +101,19 @@ def _pick_body(counter):
     return raw, size, cnt / total
 
 
-def _result(family, size, coverage, raw, verdict, reason):
+def _result(family, size, coverage, raw, verdict, reason, expect=None):
+    exp = _norm_expect(expect)
     return {
         "id": "font",
         "status": verdict,
         "observed": {"family": family, "raw": raw, "size_pt": round(size, 1),
                      "coverage": round(coverage, 3)},
-        "expected": EXPECT,
+        "expected": exp,
         "reason": reason,
     }
 
 
-def check_pdf(path: Path):
+def check_pdf(path: Path, expect=None):
     import pymupdf
 
     doc = pymupdf.open(str(path))
@@ -111,22 +130,24 @@ def check_pdf(path: Path):
                     if n:
                         counter[(span.get("font", "?"), round(span.get("size", 0), 1))] += n
     doc.close()
-    return _from_counter(counter)
+    return _from_counter(counter, expect)
 
 
-def _from_counter(counter):
+def _from_counter(counter, expect=None):
     total_all = sum(counter.values())
     if total_all < 200:
         return _result(None, 0, 0, "?", "unknown",
-                       f"正文汉字仅 {total_all} 个，无法统计（可能是扫描件）")
+                       f"正文汉字仅 {total_all} 个，无法统计（可能是扫描件）", expect)
     raw, size, coverage = _pick_body(counter)
     if raw is None:
-        return _result(None, size, 0, "?", "unknown", "无法确定正文主体字号")
+        return _result(None, size, 0, "?", "unknown", "无法确定正文主体字号", expect)
     fam = family_of(raw)
-    return _result(fam, size, coverage, raw, *_verdict(fam, size, coverage))
+    verdict, reason = _verdict(fam, size, coverage, expect)
+    return _result(fam, size, coverage, raw, verdict, reason, expect)
 
 
-def check_docx(path: Path):
+def check_docx(path: Path, expect=None):
+    exp = _norm_expect(expect)
     from docx import Document
     from docx.oxml.ns import qn
 
@@ -167,29 +188,30 @@ def check_docx(path: Path):
                 if rf is not None:
                     raw = rf.get(qn("w:eastAsia")) or rf.get(qn("w:ascii"))
                 sz = rpr.find(qn("w:sz"))
-                size = int(sz.get(qn("w:val"))) / 2.0 if sz is not None else EXPECT["size_pt"]
+                size = int(sz.get(qn("w:val"))) / 2.0 if sz is not None else exp["size_pt"]
             else:
-                size = EXPECT["size_pt"]
+                size = exp["size_pt"]
             raw = raw or style_font or default_font
             if raw:
                 counter[(raw, round(size, 1))] += n
                 total += n
     if total < 200:
-        return _result(None, 0, 0, "?", "unknown", f"正文汉字仅 {total} 个，无法统计")
-    return _from_counter(counter)
+        return _result(None, 0, 0, "?", "unknown", f"正文汉字仅 {total} 个，无法统计", expect)
+    return _from_counter(counter, expect)
 
 
-def analyze(path) -> dict:
+def analyze(path, expect=None) -> dict:
+    """expect 如 {"family": "宋体", "size_pt": 12.0}；缺省沿用 {"family": "仿宋", "size_pt": 14.0}。"""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix == ".pdf":
-        return check_pdf(p)
+        return check_pdf(p, expect)
     if suffix == ".docx":
         try:
-            return check_docx(p)
+            return check_docx(p, expect)
         except Exception as e:  # noqa: BLE001
-            return _result(None, 0, 0, "?", "unknown", f"docx 解析失败：{type(e).__name__}")
-    return _result(None, 0, 0, "?", "unknown", f"不支持的格式 {suffix}")
+            return _result(None, 0, 0, "?", "unknown", f"docx 解析失败：{type(e).__name__}", expect)
+    return _result(None, 0, 0, "?", "unknown", f"不支持的格式 {suffix}", expect)
 
 
 def describe(res: dict) -> str:

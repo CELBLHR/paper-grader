@@ -60,6 +60,10 @@ class PaperContext:
         self._page_cache = {}
         self.images_sent = 0
         self.text_start_offset = 0     # 正文起始行（0-based），由 agent 通过 count_words 决定
+        # 本次评审所用细则与从 checks 解析出的动态约束（由 run() 注入）
+        self.rubric = None
+        self.font_cfg = None
+        self.wordcount_cfg = None
 
     # ---- 文本 ----
     @property
@@ -239,18 +243,35 @@ def _numbered(lines, start, end):
     return "\n".join(f"{i + 1}: {lines[i]}" for i in range(start, min(end, len(lines))))
 
 
+def _font_constraint_text(ctx, status):
+    """按细则的字体 check 生成给模型看的档位约束文案（未配置则明说无硬约束）。"""
+    fc = getattr(ctx, "font_cfg", None)
+    if not fc:
+        return "本细则未设字体硬约束"
+    if status == "fail":
+        bands = (getattr(ctx, "rubric", None) or {}).get("structure", {}).get("bands", [])
+        allowed = bands[1:-1] if len(bands) >= 2 else []
+        feeds = "、".join(fc.get("feeds") or []) or "相关指标"
+        return f"{feeds} 档位必须 ∈ [{', '.join(allowed)}]"
+    if status == "unknown":
+        return "无约束"
+    return "仅字体一项符合，不代表其它格式子项合格"
+
+
 def tool_inspect(ctx: PaperContext, **kw):
     st = dict(ctx.structure)
-    font = check_font.analyze(ctx.path)
+    fc = getattr(ctx, "font_cfg", None)
+    if fc:
+        font = check_font.analyze(ctx.path, expect={"family": fc["family"], "size_pt": fc["size_pt"]})
+    else:
+        font = check_font.analyze(ctx.path)
     ctx.font_status = font["status"]      # 供归档/服务端复用，避免重复分析
     st["font"] = {
         "status": font["status"],
         "observed": font["observed"],
-        f"expected": font["expected"],
+        "expected": font["expected"],
         "reason": font["reason"],
-        "constraint": ("D1 档位必须 ∈ [良, 中]" if font["status"] == "fail"
-                       else "无约束" if font["status"] == "unknown"
-                       else "仅字体一项符合，不代表其它格式子项合格"),
+        "constraint": _font_constraint_text(ctx, font["status"]),
     }
     return json.dumps(st, ensure_ascii=False, indent=1), None
 
@@ -346,9 +367,11 @@ def tool_count_words(ctx: PaperContext, start=None, end=None, **kw):
         seg = "\n".join(lines[a - 1:b])
         scope = f"第 {a}–{b} 行"
     wc = sg.word_count(seg)
-    verdict = factsheet.word_verdict(wc)
-    return json.dumps({"scope": scope, "count": wc, "metric": "Word 口径",
-                       "verdict": verdict}, ensure_ascii=False, indent=1), None
+    out = {"scope": scope, "count": wc, "metric": "Word 口径"}
+    cfg = getattr(ctx, "wordcount_cfg", None)
+    if cfg is not None:
+        out["verdict"] = factsheet.word_verdict(wc, check=cfg)
+    return json.dumps(out, ensure_ascii=False, indent=1), None
 
 
 def tool_submit_report(ctx: PaperContext, markdown="", **kw):
@@ -430,14 +453,53 @@ SPECS = [
 # 系统提示词
 # ──────────────────────────────────────────────────────────────
 def build_system_prompt(r, p) -> str:
-    return f"""你是「逆向工程与创新设计竞赛」技术报告评审智能体。给你一份论文，产出一份可审计的评分报告。
+    st = r["structure"]
+    band_names = st["bands"]
+    codes = [i["code"] for i in st["indicators"]]
+    code_list = "、".join(codes)
+    group_codes = "/".join(g["code"] for g in st["groups"])
+    total = r["total"]
+    integer_only = bool(st.get("score_integer"))
+    font_cfg = sg.get_font_check(r)
+    wc_cfg = sg.get_wordcount_check(r)
+
+    # 字体约束句：仅在细则配置了字体 check 时才写
+    if font_cfg and font_cfg.get("feeds"):
+        allowed = band_names[1:-1] if len(band_names) >= 2 else []
+        feeds_txt = "、".join(font_cfg["feeds"])
+        allowed_txt = "、".join(f"「{b}」" for b in allowed)
+        font_clause = (f"特别地：`inspect_document().font.status == \"fail\"` 时，"
+                       f"{feeds_txt} 档位只能取 {allowed_txt}。")
+    else:
+        font_clause = ""
+
+    if integer_only:
+        score_clause = (f"所有分数必须是**整数**，且落在所报档位的区间内；"
+                        f"一级指标 = 下属二级之和；总分 ≤ {total}。")
+    else:
+        score_clause = (f"分数必须落在所报档位的区间内；"
+                        f"一级指标 = 下属二级之和；总分 ≤ {total}。")
+
+    if wc_cfg:
+        op = wc_cfg.get("op", ">=")
+        kind = "不少于" if op in (">=", ">") else ("不超过" if op in ("<=", "<") else op)
+        wc_line = (f"- 判断「正文{kind} {wc_cfg['value']} 字」：先 `count_words()` 看全文，"
+                   f"再用 `search_text` 找到「一、/引言」与「参考文献」所在行，"
+                   f"然后 `count_words(start=, end=)` 数真正的正文。两者都写进依据。")
+    else:
+        wc_line = "- 本细则未设字数硬门槛；可用 `count_words()` 报告字数，但不得仅凭字数扣分。"
+
+    title = (f"你是「{r.get('event', '')}」{r.get('track', '')}"
+             f"《{r.get('doc_type', '技术报告')}》评审智能体。给你一份论文，产出一份可审计的评分报告。")
+
+    return f"""{title}
 
 ## 硬性约束（违反即失败）
 1. **无图 / 字数 / 字体**这三类结论必须来自工具，不得凭印象判断。
-2. 工具结论与你的观察冲突时，**以工具为准**。特别地：`inspect_document().font.status == "fail"` 时，D1 档位只能取「良」或「中」。
+2. 工具结论与你的观察冲突时，**以工具为准**。{font_clause}
 3. `inspect_document()` 里的 `extraction_note` 会明确区分「文档确实没有图」与「抽取不到图」。前者是材料缺陷（按细则扣分），后者不得据此扣分。
 4. 引用必须指向真实章节/图号/数据；找不到写「证据不足」或「报告未体现」，**不得虚构**。
-5. 所有分数必须是**整数**，且落在所报档位的区间内；一级指标 = 下属二级之和；总分 ≤ 100。
+5. {score_clause}
 6. 只能通过 `submit_report` 结束，不得用普通回复交卷。
 
 ## 定档决策顺序（必须严格遵守，不许跳步）
@@ -465,10 +527,10 @@ def build_system_prompt(r, p) -> str:
 - **需要看多页/多图时，一次发出多个调用（可并行）**，不要一步只取一页——每多一个来回就多付一次全量上下文的钱。
   例如同时调用 `view_page(3)`、`view_page(5)`、`view_page(7)`；最多一次取 4–6 张。
 - **看图要覆盖 `inspect_document()` 返回的 `figure_pages`（含图页清单）**。这些页是正文所有位图所在，
-  判断 A1/A2/A4/B2/D1 的图证时必须实际查看，不能因为没看就说"报告未体现"。
+  判断需要看图核验的指标的图证时必须实际查看，不能因为没看就说"报告未体现"。
   一次可并行请求多页，但**不要把含图页跳过**。
 - 若要判「证据不足」，前提是你**确实看过**承载该证据的页；否则只能继续查找，不得直接下结论。
-- 判断「正文是否 ≥4000 字」：先 `count_words()` 看全文，再用 `search_text` 找到「一、/引言」与「参考文献」所在行，然后 `count_words(start=, end=)` 数真正的正文。两者都写进依据。
+{wc_line}
 - 每步都会回显 `[预算]`，注意别超出图片上限。**看到 40 页以上就该收口交卷**，不要无限看图。
 - **同一页/同一张图最多看两次**（超出会被拒绝发送）。所以每次看完请在回复里写一句要点
   （例：「p14 偏差色谱：辐面绿 ±0.5mm，边缘黄红」），后续图片会从上下文移除，你的文字笔记是唯一凭据。
@@ -479,12 +541,12 @@ def build_system_prompt(r, p) -> str:
 
 ## 一、二级指标评分明细表
 表头固定：| 二级指标 | 满分 | 得分 | 档位 | 核心依据 | 主要扣分点 | 改进建议 |
-A1..A4、B1、B2、C1、C2、D1、D2 各一行。
+{code_list} 各一行。
 **核心依据 / 主要扣分点 / 改进建议 三列各 ≤50 字**（超出必须压缩；这是硬要求，不是建议）。
 核心依据写"章节号/图号 + 关键数据"，不要复述全文。
 
 ## 二、分数汇总
-表头固定：| 一级指标 | 满分 | 得分 |，A/B/C/D 各一行，再加一行 | **总分** | **100** | xx |
+表头固定：| 一级指标 | 满分 | 得分 |，{group_codes} 各一行，再加一行 | **总分** | **{total}** | xx |
 
 ## 三、主要优点(≤5)   ## 四、关键扣分点(≤5)   ## 五、改进建议(≤5)
 每节最多 5 条，每条 ≤60 字。
@@ -548,7 +610,7 @@ def _usd(bill, peak=True):
             + bill.get("out", 0) * out_price) / 1_000_000
 
 
-def _early_invalid(paper, label, note):
+def _early_invalid(paper, label, note, rubric_id=None):
     """材料不可解析：直接返回 invalid，不调模型、不给分。"""
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
     run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
@@ -561,6 +623,7 @@ def _early_invalid(paper, label, note):
                        "usd_peak": 0.0, "usd_offpeak": 0.0},
            "images_sent": 0, "elapsed_s": 0.0, "total": None,
            "fact_version": factsheet.FACT_VERSION, "config_hash": "n/a",
+           "rubric_id": rubric_id,
            "run_id": run_id, "started_at": started,
            "run_dir": str(run_dir), "report_path": None,
            "trace_path": str(run_dir / "trace.jsonl")}
@@ -585,7 +648,8 @@ def _fingerprint(model, system, specs):
 
 
 def run(paper, max_steps=100, max_tokens=500_000, max_calls=80,
-        max_images=40, max_retries=2, policy=None, verbose=True, label=None):
+        max_images=40, max_retries=2, rubric="intl-2026-r1", policy=None,
+        verbose=True, label=None):
     cfg = sg.load_env()
     paper = Path(paper)
     if not paper.is_file():
@@ -593,14 +657,20 @@ def run(paper, max_steps=100, max_tokens=500_000, max_calls=80,
     OUT.mkdir(parents=True, exist_ok=True)
     ctx = PaperContext(Path(paper), max_images=max_images)
 
+    # 按 rubric 加载细则（内置 / 用户导入 双源），并把动态约束注入上下文
+    r, p = sg.load_rubric(rubric_id=rubric, policy_id=policy)
+    ctx.rubric = r
+    ctx.font_cfg = sg.get_font_check(r)
+    ctx.wordcount_cfg = sg.get_wordcount_check(r)
+
     # 开工前先验证材料可读：损坏/不支持的文档不该让循环跑 40 多步才发现。
     # 实测 D011（损坏 docx）在 47 步 / 377k token 后才失败，纯属浪费。
     try:
         _ = ctx.text
     except Exception as e:  # noqa: BLE001
-        return _early_invalid(paper, label, f"材料无法解析：{type(e).__name__}: {e}"[:160])
+        return _early_invalid(paper, label, f"材料无法解析：{type(e).__name__}: {e}"[:160],
+                              rubric_id=r["id"])
 
-    r, p = sg.load_rubric(policy_id=policy)
     sys_prompt = build_system_prompt(r, p)
     config_hash = _fingerprint(cfg["DEEPSEEK_MODEL"], sys_prompt, SPECS)
     started_at = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -790,7 +860,7 @@ def run(paper, max_steps=100, max_tokens=500_000, max_calls=80,
         # submit_report 被接收 → 校验
         submitted = getattr(ctx, "submitted", None)
         if submitted:
-            errs = verify(ctx, submitted)
+            errs = verify(ctx, submitted, r["id"])
             if not errs:
                 status, report = "ok", submitted
                 break
@@ -826,6 +896,7 @@ def run(paper, max_steps=100, max_tokens=500_000, max_calls=80,
         "images_sent": ctx.images_sent, "elapsed_s": round(elapsed, 1),
         "total": total,
         "fact_version": factsheet.FACT_VERSION,
+        "rubric_id": r["id"],
         "font_status": getattr(ctx, "font_status", None),
         "config_hash": config_hash,
         "run_id": run_id,
@@ -865,7 +936,7 @@ def run(paper, max_steps=100, max_tokens=500_000, max_calls=80,
     return out
 
 
-def verify(ctx: PaperContext, markdown: str):
+def verify(ctx: PaperContext, markdown: str, rubric_id: str = "intl-2026-r1"):
     """用既有 verify_report 做硬校验（档位/加和/总分/整数/字体档位边界）。"""
     # 必须用唯一临时文件：同批多篇论文常同名（如都叫「技术报告」），
     # 共用固定文件名会在并发下互相删除，实测触发 FileNotFoundError。
@@ -875,12 +946,18 @@ def verify(ctx: PaperContext, markdown: str):
     fd, tmp_path = tempfile.mkstemp(suffix=".md", dir=str(OUT))
     os.close(fd)
     tmp = Path(tmp_path)
+    fc = getattr(ctx, "font_cfg", None)
+    if fc:
+        font_status = check_font.analyze(
+            ctx.path, expect={"family": fc["family"], "size_pt": fc["size_pt"]})["status"]
+    else:
+        font_status = "unknown"
     try:
         tmp.write_text(markdown, encoding="utf-8")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = vr.main([str(tmp), "--rubric", "intl-2026-r1",
-                          "--font-status", check_font.analyze(ctx.path)["status"]])
+            rc = vr.main([str(tmp), "--rubric", rubric_id,
+                          "--font-status", font_status])
     finally:
         tmp.unlink(missing_ok=True)
     if rc == 0:
@@ -897,12 +974,13 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=500_000)
     ap.add_argument("--max-calls", type=int, default=80)
     ap.add_argument("--max-images", type=int, default=40)
+    ap.add_argument("--rubric", default="intl-2026-r1")
     ap.add_argument("--policy", default=None)
     a = ap.parse_args()
 
     print(f"论文：{Path(a.paper).name}")
     res = run(a.paper, a.max_steps, a.max_tokens, a.max_calls, a.max_images,
-              policy=a.policy)
+              rubric=a.rubric, policy=a.policy)
     print("\n" + json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res["status"] == "ok" else 1
 

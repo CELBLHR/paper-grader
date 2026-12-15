@@ -45,6 +45,10 @@ GRADER_OUT = PRODUCT / "grader-out"
 SERVICE_DATA = PRODUCT / "service-data"
 SERVICE_WORK = PRODUCT / "service-work"
 
+# 用户导入的细则（source.pdf / rubric.yaml / validation.json / import_trace.json）
+# 永久保留，不进 storage 自动清理，纳入每日备份。
+RUBRICS_DATA = PRODUCT / "rubrics"
+
 # ── 历史名单 ────────────────────────────────────────────────────────────
 BATCH3_INPUT = INPUT / "第三批"
 BASELINE_MANIFEST = BATCH3_INPUT / "baseline" / "batch_manifest.jsonl"

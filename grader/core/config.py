@@ -41,11 +41,69 @@ def load_env():
     return cfg
 
 
+def resolve_rubric_path(rubric_id: str) -> Path:
+    """双源查找细则 yaml：内置 `grader/rubrics/{id}.yaml` 优先，其次用户导入
+    `paths.RUBRICS_DATA/{id}/rubric.yaml`；都找不到抛 FileNotFoundError。"""
+    rid = str(rubric_id or "").strip()
+    if not rid or "/" in rid or "\\" in rid or ".." in rid:
+        raise FileNotFoundError(f"非法的 rubric_id：{rubric_id!r}")
+    builtin = ROOT / "rubrics" / f"{rid}.yaml"
+    if builtin.is_file():
+        return builtin
+    rubrics_data = getattr(paths, "RUBRICS_DATA", None) or (paths.PRODUCT / "rubrics")
+    imported = Path(rubrics_data) / rid / "rubric.yaml"
+    if imported.is_file():
+        return imported
+    raise FileNotFoundError(
+        f"找不到评分细则 {rid!r}：已查找 {builtin} 与 {imported}")
+
+
 def load_rubric(rubric_id="intl-2026-r1", policy_id=None):
-    r = yaml.safe_load((ROOT / "rubrics" / f"{rubric_id}.yaml").read_text(encoding="utf-8"))
+    r = yaml.safe_load(resolve_rubric_path(rubric_id).read_text(encoding="utf-8"))
     pid = policy_id or r["policy_ref"]
     p = yaml.safe_load((ROOT / "policies" / f"{pid}.yaml").read_text(encoding="utf-8"))
     return r, p
+
+
+def get_font_check(r: dict):
+    """从 r.get("checks") 提取 type=="pdf_font_profile" 的 body 项：
+    返回 {"family": str, "size_pt": float, "feeds": list[str]}；未配置返回 None。"""
+    for ck in (r.get("checks") or []):
+        if ck.get("type") != "pdf_font_profile":
+            continue
+        feeds = list(ck.get("feeds") or [])
+        for item in (ck.get("expect") or []):
+            if item.get("role") != "body":
+                continue
+            fam = item.get("family")
+            size = item.get("size_pt")
+            if fam is None or size is None:
+                continue
+            try:
+                size = float(size)
+            except (TypeError, ValueError):
+                continue
+            return {"family": str(fam), "size_pt": size, "feeds": feeds}
+    return None
+
+
+def get_wordcount_check(r: dict):
+    """从 r.get("checks") 提取 type=="text_length"：
+    返回 {"op": str, "value": int, "feeds": list[str]}；未配置返回 None。"""
+    checks = [ck for ck in (r.get("checks") or []) if ck.get("type") == "text_length"]
+    if not checks:
+        return None
+    # 优先取 target == body 的那条，否则取第一条
+    ck = next((c for c in checks if str(c.get("target") or "").lower() == "body"), checks[0])
+    try:
+        value = int(ck.get("value"))
+    except (TypeError, ValueError):
+        return None
+    return {
+        "op": str(ck.get("op") or ">="),
+        "value": value,
+        "feeds": list(ck.get("feeds") or []),
+    }
 
 
 def render_rubric(r) -> str:

@@ -6,6 +6,7 @@
     python validate_rubric.py rubrics/intl-2026-r1.yaml
     python validate_rubric.py rubrics/intl-2026-r1.yaml --render out.md
     python validate_rubric.py rubrics/intl-2026-r1.yaml --policies policies
+    python validate_rubric.py rubrics/intl-2026-r1.yaml --strict-checks
 
 规则（任一不过即退出码 1，绝不允许进正式批次）：
   S  结构必填字段齐全
@@ -17,6 +18,16 @@
   F  checks[].feeds 与 evidence 的键都必须指向已存在的指标
   K  evidence[].kind 必须是 core / secondary
   P  policy_ref 对应的 policy 文件存在且 id 一致
+
+strict_checks=True（用于新导入的细则）：
+  checks 的 type 必须在 check_registry 的 implemented 白名单内，
+  未实现类型或缺必填参数直接判 error。
+strict_checks=False（历史内置细则 intl-2026-r1）：
+  已登记但未实现的 type 仅记 warning，运行期自动忽略未实现项。
+
+库接口（纯函数，无全局可变状态，不调用 sys.exit）：
+  validate(r, policies_dir=None, strict_checks=False) -> {"ok", "errors", "warnings"}
+  render_markdown(r) -> str
 """
 import sys
 from pathlib import Path
@@ -31,79 +42,62 @@ for _d in ("agent", "core", "single", "experiments"):
     _p = Path(__file__).resolve().parent.parent / _d
     if _p.exists():
         sys.path.insert(0, str(_p))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "config"))
+import paths  # noqa: E402
+
 from check_registry import SPEC, required_params, default_required  # noqa: E402
-
-OK, BAD = "[OK]  ", "[FAIL]"
-errors, warnings = [], []
-
-
-def ok(msg):
-    print(f"{OK} {msg}")
-
-
-def bad(msg):
-    errors.append(msg)
-    print(f"{BAD} {msg}")
-
-
-def warn(msg):
-    warnings.append(msg)
-    print(f"[WARN] {msg}")
-
-
-def section(title):
-    print(f"\n--- {title} ---")
 
 
 def load(path: Path):
-    with path.open(encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
-def main(argv):
-    if len(argv) < 2:
-        raise SystemExit(__doc__)
-    rpath = Path(argv[1])
-    if not rpath.exists():
-        raise SystemExit(f"文件不存在: {rpath}")
-    render_to = None
-    policies_dir = rpath.parent.parent / "policies"
-    if "--render" in argv:
-        render_to = Path(argv[argv.index("--render") + 1])
-    if "--policies" in argv:
-        policies_dir = Path(argv[argv.index("--policies") + 1])
+def _impl_whitelist():
+    return {k for k, v in SPEC.items() if v.get("implemented") is True}
 
-    r = load(rpath)
-    print(f"校验 {rpath.name}  (id={r.get('id')})")
+
+def validate(r: dict, policies_dir=None, strict_checks: bool = False) -> dict:
+    """纯函数校验细则字典。返回 {"ok": bool, "errors": list[str], "warnings": list[str]}。"""
+    errors = []
+    warnings = []
+
+    def bad(msg):
+        errors.append(msg)
+
+    def warn(msg):
+        warnings.append(msg)
+
+    def done():
+        return {"ok": not errors, "errors": errors, "warnings": warnings}
+
+    if not isinstance(r, dict):
+        bad("细则内容必须是 YAML 对象")
+        return done()
 
     # ---------- S 结构 ----------
-    section("S 结构字段")
     for k in ("id", "total", "structure", "criteria"):
-        if k in r and r[k] is not None:
-            ok(f"{k} 存在")
-        else:
+        if k not in r or r[k] is None:
             bad(f"缺少必填字段 {k}")
     if errors:
-        return finish(rpath)
+        return done()
 
-    st = r["structure"]
+    st = r["structure"] or {}
     inds = st.get("indicators") or []
     groups = st.get("groups") or []
     band_names = st.get("bands") or []
     if not inds:
         bad("structure.indicators 为空")
-        return finish(rpath)
+        return done()
     if not band_names:
         bad("structure.bands 为空")
-        return finish(rpath)
-    ok(f"指标 {len(inds)} 项，一级指标 {len(groups)} 个，档位 {band_names}")
+        return done()
 
     ind_by_code = {i["code"]: i for i in inds}
     if len(ind_by_code) != len(inds):
         bad("indicators 中存在重复 code")
 
     # ---------- G / T 加和 ----------
-    section("G/T 满分与加和")
     for it in inds:
         if it.get("group") not in {g["code"] for g in groups}:
             bad(f"{it['code']} 的 group={it.get('group')} 不存在")
@@ -113,27 +107,19 @@ def main(argv):
         miss = [m for m in g["members"] if m not in ind_by_code]
         if miss:
             bad(f"{g['code']} 的 members 有未定义指标: {miss}")
-        if memsum == g.get("full"):
-            ok(f"{g['code']} {g['name']}: 下级加和 {memsum} == full {g['full']}")
-        else:
+        if memsum != g.get("full"):
             bad(f"{g['code']} {g['name']}: 下级加和 {memsum} != full {g.get('full')}")
         gsum += g.get("full") or 0
-    if gsum == r["total"]:
-        ok(f"一级指标合计 {gsum} == total {r['total']}")
-    else:
+    if gsum != r["total"]:
         bad(f"一级指标合计 {gsum} != total {r['total']}")
 
     # ---------- B 档位名 ----------
-    section("B 档位名称一致性")
     for it in inds:
         got = list((it.get("bands") or {}).keys())
         if set(got) != set(band_names):
             bad(f"{it['code']} 档位名 {got} 与 structure.bands {band_names} 不一致")
-    if not [e for e in errors if "档位名" in e]:
-        ok("全部指标档位名与 structure.bands 一致")
 
     # ---------- C 区间覆盖 ----------
-    section("C 档位区间（覆盖 / 不重叠 / 无空洞）")
     for it in inds:
         code, full = it["code"], it["full"]
         spans = []
@@ -158,11 +144,8 @@ def main(argv):
             cursor = max(cursor, hi + 1)
         if cursor != full + 1 and spans:
             bad(f"{code} 未覆盖到满分: 最高只到 {cursor - 1}，full={full}")
-        if not any(e.startswith(code) or f"{code} " in e or f"{code}." in e for e in errors):
-            ok(f"{code} 区间覆盖 [0,{full}]，无重叠无空洞")
 
     # ---------- R criteria ----------
-    section("R 语义判据完整性")
     crit = r.get("criteria") or {}
     for it in inds:
         code = it["code"]
@@ -171,28 +154,28 @@ def main(argv):
             bad(f"缺少 {code} 的 criteria")
             continue
         for b in band_names:
-            txt = (c.get(b) or "").strip()
+            txt = (c.get(b) or "").strip() if isinstance(c.get(b), str) else ""
             if not txt:
                 bad(f"{code}.{b} 判据为空")
         extra = set(c) - set(band_names)
         if extra:
             warn(f"{code} 有未知档位键: {sorted(extra)}")
-    if not [e for e in errors if "criteria" in e or "判据" in e]:
-        ok(f"{len(inds)} 项指标 × {len(band_names)} 档判据齐全")
     extra_codes = set(crit) - set(ind_by_code)
     if extra_codes:
         warn(f"criteria 里有未定义的指标: {sorted(extra_codes)}")
 
     # ---------- F/K checks 与 evidence ----------
-    section("F/K 事实项与证据项")
     checks = r.get("checks") or []
     evi = r.get("evidence") or {}
-    bad_feed, dead, bad_type, bad_param, bad_req = [], [], [], [], []
+    whitelist = _impl_whitelist()
+    bad_type, not_impl, bad_param, bad_req, bad_feed, dead = [], [], [], [], [], []
     for ck in checks:
         cid, ctype = ck.get("id"), ck.get("type")
         if not SPEC.get(ctype):
             bad_type.append((cid, ctype))
         else:
+            if ctype not in whitelist:
+                not_impl.append((cid, ctype))
             miss = [p for p in required_params(ctype) if p not in ck]
             if miss:
                 bad_param.append((cid, ctype, miss))
@@ -207,6 +190,11 @@ def main(argv):
 
     for cid, ctype in bad_type:
         bad(f"check {cid} 的类型 {ctype!r} 未在检查器注册表登记（程序不会算）")
+    for cid, ctype in not_impl:
+        if strict_checks:
+            bad(f"check {cid} 的类型 {ctype!r} 不在已实现白名单内（导入细则不允许）")
+        else:
+            warn(f"check {cid} 的类型 {ctype!r} 尚未实现，运行期将自动忽略")
     for cid, ctype, miss in bad_param:
         bad(f"check {cid}（{ctype}）缺少必填参数 {miss}")
     for cid, v in bad_req:
@@ -215,49 +203,37 @@ def main(argv):
         bad(f"check {cid} 的 feeds 指向不存在的指标 {f}")
     for cid in dead:
         warn(f"死检查：{cid} 没有 feeds，算了也没人用")
-    if not (bad_type or bad_param or bad_feed or bad_req):
-        ok(f"{len(checks)} 条 checks：类型均已登记、参数齐全、feeds 有效")
 
-    hard = [c["id"] for c in checks
-            if c.get("required", default_required(c.get("type"))) is True]
-    soft = [c["id"] for c in checks if c["id"] not in hard]
-    ok(f"hard（算不出来该篇转人工）{len(hard)} 条：{hard}")
-    ok(f"soft（算不出来标 unknown 回退视觉判断）{len(soft)} 条：{soft}")
-
-    for code, items in evi.items():
+    for code, items in (evi or {}).items():
         if code not in ind_by_code:
             bad(f"evidence 的键 {code} 不是已定义指标")
             continue
         for item in items or []:
-            if item.get("kind") not in ("core", "secondary"):
-                bad(f"evidence {code}.{item.get('item')} 的 kind={item.get('kind')!r} 非法")
-    if not [e for e in errors if "evidence" in e]:
-        total_evi = sum(len(v or []) for v in evi.values())
-        ok(f"{len(evi)} 个指标共 {total_evi} 条证据项，kind 均合法")
+            if not isinstance(item, dict) or item.get("kind") not in ("core", "secondary"):
+                bad(f"evidence {code}.{item.get('item') if isinstance(item, dict) else item} 的 kind 非法")
 
     # ---------- P policy ----------
-    section("P 判分框架策略")
+    if policies_dir is None:
+        policies_dir = getattr(paths, "GRADER", None)
+        policies_dir = Path(policies_dir) / "policies" if policies_dir else None
     pref = r.get("policy_ref")
     if not pref:
         warn("未指定 policy_ref")
-    else:
-        pf = policies_dir / f"{pref}.yaml"
+    elif policies_dir is not None:
+        pf = Path(policies_dir) / f"{pref}.yaml"
         if pf.exists():
             pol = load(pf)
-            if pol.get("id") == pref:
-                ok(f"policy {pref} 存在且 id 一致（{pf.name}）")
-            else:
-                bad(f"policy 文件 id={pol.get('id')} 与 policy_ref={pref} 不一致")
+            if not isinstance(pol, dict) or pol.get("id") != pref:
+                bad(f"policy 文件 id={pol.get('id') if isinstance(pol, dict) else pol} "
+                    f"与 policy_ref={pref} 不一致")
         else:
             bad(f"policy 文件缺失: {pf}")
 
-    if render_to:
-        render(r, render_to)
-
-    return finish(rpath, r)
+    return done()
 
 
-def render(r, out: Path):
+def render_markdown(r: dict) -> str:
+    """返回人读版 Markdown 字符串（供确认页展示）。"""
     st = r["structure"]
     bands = st["bands"]
     inds = {i["code"]: i for i in st["indicators"]}
@@ -290,7 +266,7 @@ def render(r, out: Path):
             for b in bands:
                 lo, hi = it["bands"][b]
                 rng = f"{lo}-{hi}" if lo != hi else f"{lo}"
-                desc = " ".join((r["criteria"][m][b]).split())
+                desc = " ".join((r["criteria"][m][b] or "").split())
                 lines.append(f"| {b} | {rng} | {desc} |")
     checks = r.get("checks") or []
     if checks:
@@ -308,21 +284,51 @@ def render(r, out: Path):
     if rev.get("known_ambiguities"):
         lines += ["", "## 口径注记（给人看）", ""]
         lines += [f"- {x}" for x in rev["known_ambiguities"]]
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"\n[RENDER] 人读版已写出: {out}  ({len(lines)} 行)")
+    return "\n".join(lines) + "\n"
 
 
-def finish(rpath, r=None):
+def render(r, out: Path):
+    text = render_markdown(r)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(text, encoding="utf-8")
+    print(f"\n[RENDER] 人读版已写出: {out}  ({len(text.splitlines())} 行)")
+
+
+def main(argv=None):
+    argv = list(sys.argv if argv is None else argv)
+    if len(argv) < 2:
+        raise SystemExit(__doc__)
+    rpath = Path(argv[1])
+    if not rpath.exists():
+        raise SystemExit(f"文件不存在: {rpath}")
+    render_to = None
+    policies_dir = Path(argv[1]).parent.parent / "policies"
+    strict_checks = "--strict-checks" in argv
+    if "--render" in argv:
+        render_to = Path(argv[argv.index("--render") + 1])
+    if "--policies" in argv:
+        policies_dir = Path(argv[argv.index("--policies") + 1])
+
+    r = load(rpath)
+    print(f"校验 {rpath.name}  (id={r.get('id') if isinstance(r, dict) else None})")
+    res = validate(r, policies_dir=policies_dir, strict_checks=strict_checks)
+    for w in res["warnings"]:
+        print(f"[WARN] {w}")
+    for e in res["errors"]:
+        print(f"[FAIL] {e}")
     print("\n" + "=" * 56)
-    if errors:
-        print(f"结论：不通过 —— {len(errors)} 处错误，{len(warnings)} 处警告")
+    if res["errors"]:
+        print(f"结论：不通过 —— {len(res['errors'])} 处错误，{len(res['warnings'])} 处警告")
         print("这份细则不能用于正式批次。")
-        return 1
-    print(f"结论：通过 —— 0 处错误，{len(warnings)} 处警告")
-    print("可用于正式批次。")
-    return 0
+        rc = 1
+    else:
+        print(f"结论：通过 —— 0 处错误，{len(res['warnings'])} 处警告")
+        print("可用于正式批次。")
+        rc = 0
+    if render_to and isinstance(r, dict):
+        render(r, render_to)
+    return rc
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())

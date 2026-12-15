@@ -33,10 +33,26 @@ _PAGES_DOCX = "未知（docx 无稳定页码；引用请用「章节号 + 图号
 _WORD_SCOPE = "Word 口径，含参考文献与附件，未剔除"
 
 
-def word_verdict(words: int) -> str:
-    if words < 3400:
-        return "明显不足（**D2 不得高于「中」**）"
-    if words < 4600:
+def word_verdict(words: int, check: dict | None = None) -> str:
+    """字数判定。check 缺省时沿用旧口径（≥4000 / D2），保证内置细则 golden 零变化；
+    传入 {"op","value","feeds"} 时按 value 的 ±15% 死区动态判定，并提示 feeds 指标。"""
+    if check is None:
+        value, op, feeds = 4000, ">=", ["D2"]
+    else:
+        value = int(check.get("value") or 0)
+        op = str(check.get("op") or ">=")
+        feeds = list(check.get("feeds") or [])
+    lo, hi = value * 0.85, value * 1.15
+    target = "、".join(feeds) if feeds else "该指标"
+    if op in ("<=", "<"):
+        if words > hi:
+            return f"明显超出（**{target} 不得高于「中」**）"
+        if words > lo:
+            return "临界（**请按正文实际内容判断，不要仅凭字数扣分**）"
+        return "达标（字数达标不构成加分理由）"
+    if words < lo:
+        return f"明显不足（**{target} 不得高于「中」**）"
+    if words < hi:
         return "临界（**请按正文实际内容判断，不要仅凭字数扣分**）"
     return "达标（字数达标不构成加分理由）"
 
