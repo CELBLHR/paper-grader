@@ -13,7 +13,7 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 DDL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -85,6 +85,28 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS idx_teams_status ON teams(batch_id, status);
 CREATE INDEX IF NOT EXISTS idx_events_batch ON events(batch_id, created_at);
+
+-- 评分细则登记表（v4 新增）。
+-- 细则正文在 YAML 文件里（内置 grader/rubrics/<id>.yaml；导入 data/products/rubrics/<id>/rubric.yaml），
+-- 本表只存元信息、状态与校验结论，供列表/下拉/引用保护查询。
+CREATE TABLE IF NOT EXISTS rubrics (
+    id             TEXT PRIMARY KEY,                  -- rYYYYMMDD-NN | 内置 intl-2026-r1
+    name           TEXT NOT NULL,                     -- 给老师看的中文名
+    event          TEXT,
+    track          TEXT,
+    edition        TEXT,
+    total          INTEGER,
+    policy_id      TEXT,
+    source         TEXT NOT NULL DEFAULT 'imported',  -- builtin | imported
+    status         TEXT NOT NULL DEFAULT 'draft',     -- draft | active | archived
+    source_file    TEXT,
+    valid          INTEGER NOT NULL DEFAULT 0,
+    checks_summary TEXT NOT NULL DEFAULT '[]',        -- JSON 字符串数组（仅启用中的检查项）
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rubrics_status ON rubrics(status);
 """
 
 
@@ -102,16 +124,40 @@ def connect(db_path) -> sqlite3.Connection:
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
+    """建表并（在不高于代码版本时）原地升级。"""
     conn.executescript(DDL)
-    cur = conn.execute("SELECT value FROM schema_meta WHERE key='version'")
-    row = cur.fetchone()
+    row = conn.execute("SELECT value FROM schema_meta WHERE key='version'").fetchone()
     if row is None:
-        conn.execute("INSERT INTO schema_meta(key, value) VALUES('version', ?)", (str(SCHEMA_VERSION),))
-    elif int(row["value"]) != SCHEMA_VERSION:
+        conn.execute("INSERT INTO schema_meta(key, value) VALUES('version', ?)",
+                     (str(SCHEMA_VERSION),))
+        return
+    v = int(row["value"])
+    if v == SCHEMA_VERSION:
+        return
+    if v > SCHEMA_VERSION:
         raise RuntimeError(
-            f"数据库 schema 版本 {row['value']} 与代码 {SCHEMA_VERSION} 不符；"
-            "需要迁移（当前只有 v1，请重建或补迁移脚本）"
-        )
+            f"数据库 schema 版本 {v} 高于代码的 {SCHEMA_VERSION}；"
+            "请升级代码，不要用旧代码打开新库")
+    migrate(conn, v)
+
+
+def migrate(conn: sqlite3.Connection, from_version: int) -> None:
+    """把旧库原地升到 SCHEMA_VERSION。
+
+    事务内完成；DDL 用的都是 IF NOT EXISTS，重复执行安全。
+    v3 → v4：新增 rubrics 表；历史批次/队伍/事件一行都不动。
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if from_version < 4:
+            # rubrics 表已由上面的 DDL 幂等建好，这里只抬版本号。
+            pass
+        conn.execute("UPDATE schema_meta SET value=? WHERE key='version'",
+                     (str(SCHEMA_VERSION),))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
 
 
 def reset(db_path) -> None:

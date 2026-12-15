@@ -3,7 +3,7 @@
 
 **不调用模型、不花 token。**用桩函数替换 `grading_agent.run`，验证：
   1. agent 模块可导入、`run` 签名符合预期
-  2. `pipeline.grade()` 的超预算自动加倍逻辑（400k → 800k，且只加一次）
+  2. `pipeline.grade()` 的超预算逐级升级逻辑（500k → 1000k → 1500k）与 `infra_error` 重试
   3. `has_score()` 的铁律：只有 status==ok 且有分才算有分
   4. `no_score_reason()` 给得出人话原因
   5. `verify()` 能校验一份真实报告（从细则动态生成）
@@ -62,23 +62,53 @@ def main():
         check({"paper", "max_steps", "max_tokens", "max_images", "label"} <= params,
               f"run 签名含必要参数（{len(params)} 个）")
         check(hasattr(ga, "verify"), "grading_agent.verify 可用")
-        check(pipeline.BASE_TOKENS == 400_000 and pipeline.RETRY_TOKENS == 800_000,
-              "预算常量 400k / 800k")
+        check(pipeline.BASE_TOKENS == 500_000
+              and pipeline.RETRY_BUDGETS == (1_000_000, 1_500_000)
+              and pipeline.RETRY_TOKENS == 1_500_000,
+              "预算常量 500k / (1000k, 1500k)")
 
-        print("② grade() 的超预算加倍（用桩，不花钱）")
+        print("② grade() 的超预算逐级升预算（用桩，不花钱）")
         real_run = ga.run
 
-        def stub(paper, **kw):
+        def stub_one_up(paper, **kw):
             calls.append(kw.get("max_tokens"))
             if len(calls) == 1:
                 return fake_res(status="over_budget", note="超预算")
             return fake_res(status="ok", **{"total": 77.0})
 
-        ga.run = stub
+        ga.run = stub_one_up
         r = pipeline.grade(Path("x.pdf"), label="C001")
-        check(calls == [400_000, 800_000], f"依次用 400k、800k 重试（实际 {calls}）")
-        check(r["status"] == "ok" and r["total"] == 77.0, "重试后拿到分数")
-        check(r.get("retried_budget") == 800_000, "结果里标了 retried_budget")
+        check(calls == [500_000, 1_000_000], f"超支升到 1000k 成功即停（实际 {calls}）")
+        check(r["status"] == "ok" and r["total"] == 77.0, "二档重试后拿到分数")
+        check(r.get("retried_budget") == 1_000_000, "结果里标了 retried_budget=1000k")
+
+        calls.clear()
+
+        def stub_two_up(paper, **kw):
+            calls.append(kw.get("max_tokens"))
+            if len(calls) <= 2:
+                return fake_res(status="over_budget", note="超预算")
+            return fake_res(status="ok", **{"total": 81.0})
+
+        ga.run = stub_two_up
+        r = pipeline.grade(Path("x.pdf"), label="C001")
+        check(calls == [500_000, 1_000_000, 1_500_000],
+              f"连续超支依次用 500k、1000k、1500k 重试（实际 {calls}）")
+        check(r["status"] == "ok" and r["total"] == 81.0, "三档重试后拿到分数")
+        check(r.get("retried_budget") == 1_500_000, "结果里标了 retried_budget=1500k")
+
+        calls.clear()
+
+        def stub_all_over(paper, **kw):
+            calls.append(kw.get("max_tokens"))
+            return fake_res(status="over_budget", note="仍超预算")
+
+        ga.run = stub_all_over
+        r = pipeline.grade(Path("x.pdf"), label="C001")
+        check(calls == [500_000, 1_000_000, 1_500_000],
+              f"三档全超后停止，不再无限加码（实际 {calls}）")
+        check(pipeline.has_score(r) is False and r["status"] == "over_budget",
+              "三档仍超预算时保持 over_budget 无分")
 
         calls.clear()
 
@@ -88,10 +118,11 @@ def main():
 
         ga.run = stub_ok
         pipeline.grade(Path("x.pdf"), label="C001")
-        check(calls == [400_000], "正常情况只调一次（不加倍）")
+        check(calls == [500_000], "正常情况只调一次 500k（不升档）")
 
         print("③ 无分铁律")
         check(pipeline.has_score(fake_res()) is True, "ok 且有分 → 有分")
+        check(pipeline.INFRA_ERROR in pipeline.NO_SCORE_STATUSES, "infra_error 已纳入 NO_SCORE_STATUSES")
         for st in pipeline.NO_SCORE_STATUSES:
             check(pipeline.has_score(fake_res(status=st)) is False, f"{st} → 无分")
         check(pipeline.has_score({"status": "ok", "total": None}) is False,
@@ -103,6 +134,8 @@ def main():
         print("③ 失败归类（我们的故障不能看起来像参赛队的问题）")
         cases = [
             ({"status": "ok", "total": 88}, pipeline.K_OK),
+            ({"status": "infra_error", "note": "连续网络失败：URLError"}, pipeline.K_INFRA),
+            ({"status": "infra_error", "note": "模型连续 4 步未调用工具"}, pipeline.K_INFRA),
             ({"status": "invalid", "note": "材料无法解析：docx 无法解析"}, pipeline.K_MATERIAL),
             ({"status": "invalid", "note": "连续网络失败：URLError: SSL UNEXPECTED_EOF"}, pipeline.K_INFRA),
             ({"status": "invalid", "note": "连续调用失败：HTTP 500"}, pipeline.K_INFRA),
@@ -112,38 +145,59 @@ def main():
         ]
         for res, want in cases:
             got = pipeline.classify(res)
-            check(got == want, f"{res.get('note') or res['status'][:16]} → {got}")
-        infra = {"status": "invalid",
-                 "note": "连续网络失败：URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING]"}
-        reason = pipeline.no_score_reason(infra)
-        check("网络" in reason and "补交" not in reason,
-              f"网络故障的原因里不出现「补交 PDF」：{reason[:40]}")
+            check(got == want, f"{res['status']}:{res.get('note', '')[:16]} → {got}")
+        for infra in (
+            {"status": "infra_error", "note": "连续调用失败：HTTP 502"},
+            {"status": "invalid",
+             "note": "连续网络失败：URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING]"},
+        ):
+            reason = pipeline.no_score_reason(infra)
+            check("网络" in reason and "补交" not in reason,
+                  f"网络故障({infra['status']})的原因里不出现「补交 PDF」：{reason[:40]}")
 
-        print("③.5 网络抖动自动重跑一次（用桩）")
+        print("③.5 基础设施故障（infra_error）自动同预算重跑一次（用桩）")
         calls.clear()
 
-        def stub_flaky(paper, **kw):
-            calls.append(1)
+        def stub_flaky_new(paper, **kw):
+            calls.append(kw.get("max_tokens"))
             if len(calls) == 1:
-                return {"status": "invalid",
+                return {"status": "infra_error",
                         "note": "连续网络失败：URLError: SSL UNEXPECTED_EOF", "total": None}
             return fake_res(status="ok", total=66.0)
 
-        ga.run = stub_flaky
+        ga.run = stub_flaky_new
         r = pipeline.grade(Path("x.pdf"), label="C001")
-        check(len(calls) == 2, f"失败后重跑了一次（共 {len(calls)} 次调用）")
+        check(calls == [500_000, 500_000], f"infra_error 同预算重跑一次（实际 {calls}）")
         check(r["status"] == "ok" and r.get("retried_infra") is True, "重跑成功并标了 retried_infra")
+
+        calls.clear()
+
+        def stub_flaky_then_over(paper, **kw):
+            calls.append(kw.get("max_tokens"))
+            if len(calls) == 1:
+                return {"status": "infra_error", "note": "连续调用失败：HTTP 500", "total": None}
+            if len(calls) == 2:
+                return fake_res(status="over_budget", note="超预算")
+            return fake_res(status="ok", total=79.0)
+
+        ga.run = stub_flaky_then_over
+        r = pipeline.grade(Path("x.pdf"), label="C001")
+        check(calls == [500_000, 500_000, 1_000_000],
+              f"infra_error 重试后遇超支继续升档（实际 {calls}）")
+        check(r["status"] == "ok" and r.get("retried_infra") is True
+              and r.get("retried_budget") == 1_000_000,
+              "同时记录 retried_infra 与 retried_budget")
 
         print("③.6 材料问题不重跑（重跑也没用，白花钱）")
         calls.clear()
 
         def stub_material(paper, **kw):
-            calls.append(1)
+            calls.append(kw.get("max_tokens"))
             return {"status": "invalid", "note": "材料无法解析：docx 损坏", "total": None}
 
         ga.run = stub_material
         pipeline.grade(Path("x.pdf"), label="C001")
-        check(len(calls) == 1, f"材料问题只调一次（实际 {len(calls)} 次）")
+        check(calls == [500_000], f"材料问题只调一次（实际 {calls}）")
 
         ga.run = real_run
         real_run = None

@@ -21,15 +21,16 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse,
+                               Response)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import paths
 
-from . import auth, db, entry, identify, ingest, reports, repo, state, storage, worker
+from . import auth, db, entry, identify, ingest, reports, repo, rubrics, state, storage, worker
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = paths.SERVICE_DATA / "grader.db"
@@ -158,6 +159,17 @@ def _startup_maintenance():
     """启动维护：① 纠正僵死状态 ② 按留存策略清一次盘 ③ 打印部署自检。"""
     # ① 僵死状态
     _cleanup_stale_runs()
+    # ① 内置细则登记（幂等；导入细则存 data/products/rubrics）
+    try:
+        conn = _conn()
+        try:
+            added = rubrics.sync_builtin(conn)
+            if added:
+                print(f"[启动] 内置评分细则登记 {added} 条", flush=True)
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001  登记失败不能挡住启动
+        print(f"[启动] 内置细则登记失败：{type(e).__name__}: {e}", flush=True)
     # ① 清理（节流，重复启动不会反复扫盘）
     try:
         r = storage.auto_clean()
@@ -288,8 +300,10 @@ def create_batch(request: Request,
                  roster_file: UploadFile | None = Form(None),
                  name: str = Form(""),
                  event: str = Form(""),
-                 track: str = Form("")):
-    r = _stage_upload(zip_file, roster_file, name, event, track, request)
+                 track: str = Form(""),
+                 rubric_id: str = Form("")):
+    r = _stage_upload(zip_file, roster_file, name, event, track, request,
+                      rubric_id=rubric_id)
     return RedirectResponse(f"/batches/{r['batch_id']}/identify", status_code=303)
 
 
@@ -317,10 +331,12 @@ def _copy_limited(src, dest: Path, limit: int) -> int:
     return total
 
 
-def _stage_upload(zip_file, roster_file, name, event, track, request=None) -> dict:
+def _stage_upload(zip_file, roster_file, name, event, track, request=None,
+                  rubric_id: str = "") -> dict:
     """保存上传的包与名单，然后跑识别。HTML 页与 JSON 接口共用这一段。
 
     准入闸（顺序很重要，从便宜到贵）：
+      0. 评分细则存在且已启用（否则 400，不读 body）
       1. 请求声明的 Content-Length 超限 → 立刻 413，不读 body
       2. 按留存策略清一次盘（节流）
       3. 剩余空间不够 → 507
@@ -328,6 +344,16 @@ def _stage_upload(zip_file, roster_file, name, event, track, request=None) -> di
     """
     if not zip_file.filename:
         raise HTTPException(400, "请选择安装包")
+
+    # ⓪ 细则门禁：不存在 / 非 active 一律 400
+    rid = (rubric_id or "").strip() or "intl-2026-r1"
+    conn = _conn()
+    try:
+        rubrics.require_active(conn, rid)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
 
     # ① 声明大小预检
     if request is not None:
@@ -373,7 +399,8 @@ def _stage_upload(zip_file, roster_file, name, event, track, request=None) -> di
     try:
         return entry.stage(conn, name=name.strip() or Path(zip_file.filename).stem,
                            zip_path=zp, roster_path=roster_path,
-                           event=event.strip() or None, track=track.strip() or None)
+                           event=event.strip() or None, track=track.strip() or None,
+                           rubric_id=rid)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"识别失败：{_friendly_zip_error(e)}")
     finally:
@@ -598,8 +625,10 @@ def api_me(request: Request):
 def api_create_batch(request: Request,
                      zip_file: UploadFile = Form(...),
                      roster_file: UploadFile | None = Form(None),
-                     name: str = Form(""), event: str = Form(""), track: str = Form("")):
-    r = _stage_upload(zip_file, roster_file, name, event, track, request)
+                     name: str = Form(""), event: str = Form(""), track: str = Form(""),
+                     rubric_id: str = Form("")):
+    r = _stage_upload(zip_file, roster_file, name, event, track, request,
+                      rubric_id=rubric_id)
     return {"batch_id": r["batch_id"], "triage": r["triage"],
             "summary": r["summary"], "identify": r["identify"]}
 
@@ -761,6 +790,106 @@ def api_teams(bid: str):
             row["has_pdf"] = reports.pdf_path(bid, t["code"]).exists()
             out.append(row)
         return out
+    finally:
+        conn.close()
+
+
+# ── 评分细则：导入 / 确认 / 启停 ─────────────────────────────────────────
+# 契约 B 的 8 个端点；错误统一走全局处理器转成 {"error","detail"}。
+@app.get("/api/rubrics")
+def api_rubrics(status: str = ""):
+    conn = _conn()
+    try:
+        return rubrics.list_summaries(conn, status=status.strip() or None)
+    finally:
+        conn.close()
+
+
+@app.post("/api/rubrics/import")
+def api_rubric_import(pdf_file: UploadFile = File(...),
+                      name: str = Form(""), event: str = Form(""),
+                      track: str = Form(""), edition: str = Form("")):
+    fname = pdf_file.filename or "rubric.pdf"
+    raw = pdf_file.file.read(rubrics.MAX_PDF_BYTES + 1)
+    pdf_file.file.close()
+    conn = _conn()
+    try:
+        return rubrics.import_pdf(conn, raw, fname,
+                                  {"name": name, "event": event, "track": track,
+                                   "edition": edition})
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
+
+
+@app.get("/api/rubrics/{rid}")
+def api_rubric(rid: str):
+    conn = _conn()
+    try:
+        return rubrics.detail(conn, rid)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
+
+
+@app.get("/rubrics/{rid}/source.pdf")
+def rubric_source_pdf(rid: str, dl: int = 0):
+    try:
+        p = rubrics.source_pdf_path(rid)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    if not p.is_file():
+        raise HTTPException(404, "该细则没有原始 PDF（内置细则没有上传件）")
+    disp = "attachment" if dl else "inline"
+    return Response(
+        p.read_bytes(), media_type="application/pdf",
+        headers={"Content-Disposition":
+                 f'{disp}; filename="source.pdf"; filename*=UTF-8\'\'{quote(p.name)}'})
+
+
+@app.put("/api/rubrics/{rid}")
+def api_rubric_update(rid: str, payload: dict = Body(...)):
+    conn = _conn()
+    try:
+        return rubrics.update_draft(conn, rid, payload)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
+
+
+@app.post("/api/rubrics/{rid}/confirm")
+def api_rubric_confirm(rid: str, payload: dict | None = Body(default=None)):
+    conn = _conn()
+    try:
+        return rubrics.confirm(conn, rid)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
+
+
+@app.post("/api/rubrics/{rid}/archive")
+def api_rubric_archive(rid: str, payload: dict = Body(...)):
+    archived = bool((payload or {}).get("archived"))
+    conn = _conn()
+    try:
+        return rubrics.set_archived(conn, rid, archived)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
+    finally:
+        conn.close()
+
+
+@app.delete("/api/rubrics/{rid}")
+def api_rubric_delete(rid: str):
+    conn = _conn()
+    try:
+        return rubrics.delete(conn, rid)
+    except rubrics.RubricError as e:
+        raise HTTPException(e.code, str(e))
     finally:
         conn.close()
 

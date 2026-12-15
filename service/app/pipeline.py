@@ -6,7 +6,7 @@
     将来若再换链路（或回退），只改这里，状态机、API、界面都不用动。
 
 只保留三件事：
-    grade(paper, label)      调 agent，含「超预算自动加倍重试一次」
+    grade(paper, label)      调 agent，含「基础设施故障重试 + 超预算逐级升级」
     verify(md, font_status)  agent 内部已校验过，这里做二次校验
     render_pdf(md, pdf)      报告 md → 横向 A4 PDF
 
@@ -30,26 +30,28 @@ from . import pdf_render as md_to_pdf_rl  # noqa: E402
 
 DEFAULT_RUBRIC = "intl-2026-r1"
 
-# 单篇预算：实测 103 篇中位 208k，400k 有 5 篇超支，加倍到 800k 后全部成功。
-BASE_TOKENS = 400_000
-RETRY_TOKENS = 800_000
+# 单篇预算（对齐 grader/agent/run_batch.py，2026-12-07 契约）：
+# 默认 500k 覆盖多数重图论文；超预算时按 2× / 3× 逐级升至 1M / 1.5M（覆盖 D006 等 100+ 页长文）。
+BASE_TOKENS = 500_000
+RETRY_BUDGETS = (1_000_000, 1_500_000)
+RETRY_TOKENS = RETRY_BUDGETS[-1]   # 兼容别名：指向最高重试预算档（1.5M）
 MAX_STEPS = 100
 
 # agent 返回的 status → 服务端怎么处理
 OK = "ok"
-INVALID = "invalid"            # 材料无法解析（损坏 docx / .doc），0 步就返回，不花钱
-DEGRADED = "degraded"          # 核心工具失败
-OVER_BUDGET = "over_budget"    # 超出计算预算
+INVALID = "invalid"              # 材料无法解析（损坏 docx / .doc），0 步就返回，不花钱
+INFRA_ERROR = "infra_error"      # 网络/API 连续失败或模型连续不调工具（我们的问题，可同预算重试）
+DEGRADED = "degraded"            # 核心工具失败
+OVER_BUDGET = "over_budget"      # 超出计算预算（可逐级升预算重试）
 FAILED_VERIFY = "failed_verify"  # 交卷但硬校验不过
 
 # 只有 ok 才有分数。其余一律「无分 + 原因」，不允许用 0 分或估算分填充。
-NO_SCORE_STATUSES = {INVALID, DEGRADED, OVER_BUDGET, FAILED_VERIFY}
+NO_SCORE_STATUSES = {INVALID, INFRA_ERROR, DEGRADED, OVER_BUDGET, FAILED_VERIFY}
 
 # ── 失败归类 ────────────────────────────────────────────────────────────
-# 重要：agent 会把「连续网络失败 / API 连续报错」也返回成 status="invalid"
-# （见 grader/agent/grading_agent.py:659）。那**不是材料问题**，
-# 如果照搬给参赛队看「材料无法解析，请补交 PDF」，就会让人白白重交材料。
-# 因此这里只认 agent 明确写的「材料无法解析」前缀，其余 invalid 一律当基础设施故障。
+# 新版 agent 已把网络/接口异常拆为独立 status="infra_error"（见 grading_agent.py:653）。
+# 同时保留对旧版 agent 的兼容：早期版本曾把网络故障也标为 invalid，因此仅在
+# note 以「材料无法解析」开头时判为材料问题，其余 invalid 仍归为基础设施故障。
 MATERIAL_PREFIX = "材料无法解析"
 
 K_OK = "ok"
@@ -74,6 +76,8 @@ def classify(res: dict) -> str:
     note = (res.get("note") or "").strip()
     if status == OK and res.get("total") is not None:
         return K_OK
+    if status == INFRA_ERROR:
+        return K_INFRA
     if status == OVER_BUDGET:
         return K_BUDGET
     if status == FAILED_VERIFY:
@@ -101,26 +105,42 @@ def work_dir(batch_id: str, code: str) -> Path:
 
 
 def grade(paper: Path, label: str, budget: int = BASE_TOKENS,
-          max_steps: int = MAX_STEPS, retry_infra: bool = True) -> dict:
+          max_steps: int = MAX_STEPS, retry_infra: bool = True,
+          rubric: str | None = None) -> dict:
     """跑一篇。阻塞调用，单篇约 2–4 分钟，必须在 worker 线程里跑。
 
-    两段重试：
-      1. **超预算** → 加倍预算重跑一次（照抄 `agent/run_batch.py` 的逻辑）
-      2. **网络/接口异常** → 同预算整篇重跑一次（agent 内部已重试 4 次，
+    rubric: 批次的评分细则 id；缺省用 DEFAULT_RUBRIC。
+    两类重试（顺序与 grader/agent/run_batch.py 对齐）：
+      1. **基础设施故障（`infra_error` 等）** → 同预算整篇重跑一次（agent 内部已重试 4 次，
          再失败通常是一次性网络抖动；不重跑会让参赛队平白丢一篇）
-    结果里会标 `retried_budget` / `retried_infra`，便于界面上看出这篇是重试后成功的。
+      2. **超预算（`over_budget`）** → 按 `RETRY_BUDGETS`（1M → 1.5M）逐级升预算重跑
+    结果里会标 `retried_infra` / `retried_budget`，便于界面上看出这篇是重试后成功的。
     """
-    res = ga.run(paper, label=label, max_tokens=budget, max_steps=max_steps, verbose=False)
-    if res.get("status") == OVER_BUDGET and budget < RETRY_TOKENS:
-        res2 = ga.run(paper, label=label, max_tokens=RETRY_TOKENS,
-                      max_steps=max_steps, verbose=False)
-        res2["retried_budget"] = RETRY_TOKENS
-        return res2
+    rubric = rubric or DEFAULT_RUBRIC
+    res = ga.run(paper, label=label, max_tokens=budget, max_steps=max_steps,
+                 rubric=rubric, verbose=False)
+    retried_infra = False
+
     if retry_infra and is_infra_failure(res):
-        res2 = ga.run(paper, label=label, max_tokens=budget,
-                      max_steps=max_steps, verbose=False)
-        res2["retried_infra"] = True
-        return res2
+        res = ga.run(paper, label=label, max_tokens=budget, max_steps=max_steps,
+                     rubric=rubric, verbose=False)
+        retried_infra = True
+
+    retried_budget = None
+    if res.get("status") == OVER_BUDGET:
+        for next_budget in RETRY_BUDGETS:
+            if next_budget <= budget:
+                continue
+            res = ga.run(paper, label=label, max_tokens=next_budget,
+                         max_steps=max_steps, rubric=rubric, verbose=False)
+            retried_budget = next_budget
+            if res.get("status") != OVER_BUDGET:
+                break
+
+    if retried_infra:
+        res["retried_infra"] = True
+    if retried_budget is not None:
+        res["retried_budget"] = retried_budget
     return res
 
 

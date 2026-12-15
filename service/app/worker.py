@@ -77,7 +77,7 @@ def grade_team(conn, batch_id: str, team, ctx: dict, worker_id: str) -> dict:
     src = pipeline.paths.resolve(team["source_path"])
     wd = pipeline.work_dir(batch_id, code)
 
-    res = pipeline.grade(src, label=code)
+    res = pipeline.grade(src, label=code, rubric=ctx.get("rubric_id") or pipeline.DEFAULT_RUBRIC)
     status = res.get("status")
     note = (res.get("note") or "").strip()
     payload = json.dumps(res, ensure_ascii=False, default=str)
@@ -175,10 +175,12 @@ def run_batch(batch_id: str, concurrency: int = 20, db_path=None,
     if rec["reclaimed"]:
         log(f"回收僵死认领 {rec['reclaimed']} 条")
 
-    ctx = pipeline.load_ctx()
+    batch_row = repo.get_batch(conn, batch_id)
+    rubric_id = (batch_row["rubric_id"] if batch_row else "") or pipeline.DEFAULT_RUBRIC
+    ctx = pipeline.load_ctx(rubric_id)
+    tiers = "→".join(f"{b // 1000}k" for b in pipeline.RETRY_BUDGETS)
     log(f"批次 {batch_id}｜链路 agent｜细则 {ctx['rubric_id']}"
-        f"｜单篇预算 {pipeline.BASE_TOKENS // 1000}k（超支自动加到 "
-        f"{pipeline.RETRY_TOKENS // 1000}k）")
+        f"｜单篇预算 {pipeline.BASE_TOKENS // 1000}k（超支逐级升至 {tiers}）")
 
     log("—— 归一化（串行，只验文件可读性）——")
     nres = normalize_pending(conn, batch_id, limit=normalize_limit)

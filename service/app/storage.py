@@ -56,6 +56,8 @@ def usage() -> dict:
         "papers": paths.SERVICE_DATA / "batches",
         "reports": paths.SERVICE_WORK,
         "agent_runs": paths.GRADER_OUT / "agent" / "runs",
+        # 评分细则：永久保留，不进自动清理（只统计给人看）
+        "rubrics": paths.RUBRICS_DATA,
     }
     out = {}
     total_b = 0

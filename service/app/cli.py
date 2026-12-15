@@ -303,7 +303,8 @@ def cmd_storage(clean=False, yes=False, orphans=False):
     u = storage.usage()
     print("存储占用")
     for k, label in (("uploads", "原始包"), ("papers", "抽取报告"),
-                     ("reports", "报告 PDF"), ("agent_runs", "agent 归档")):
+                     ("reports", "报告 PDF"), ("agent_runs", "agent 归档"),
+                     ("rubrics", "评分细则")):
         print(f"  {label:10} {u[k]['files']:>6} 文件  {u[k]['gb']:>7} GB")
     print(f"  {'合计':10} {'':>6}        {u['total']['gb']:>7} GB")
     print(f"  磁盘：共 {u['disk']['total_gb']} GB，可用 {u['disk']['free_gb']} GB "
