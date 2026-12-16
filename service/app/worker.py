@@ -129,6 +129,11 @@ def grade_team(conn, batch_id: str, team, ctx: dict, worker_id: str) -> dict:
     pdf = pipeline.render_pdf(md, wd / f"{code}.评分报告.pdf", text=human)
     repo.mark(conn, batch_id, code, "rendered", worker_id)
     repo.mark(conn, batch_id, code, "done", worker_id)
+    # 重新批改 = 新的 AI 报告；旧的人工复核版作废（需重新复核）
+    try:
+        repo.clear_manual(conn, batch_id, code, actor=worker_id, reason="regrade")
+    except Exception:  # noqa: BLE001
+        pass
 
     log(f"  [完成] {code} {school[:10]:<12} {total:g} 分  "
         f"{res.get('steps')}步 {res.get('tokens', 0) // 1000}k tok "

@@ -96,7 +96,8 @@ def _fmt_num(v) -> str:
 
 
 def build_header(*, code: str = "", school: str = "", title: str = "",
-                 total=None, date: str = "") -> str:
+                 total=None, date: str = "", reviewer: str = "",
+                 reviewed_at: str = "") -> str:
     """生成人类可读表头。学校优先用台账（名单为准），META 里的作为补充。"""
     bits = []
     if code:
@@ -109,12 +110,16 @@ def build_header(*, code: str = "", school: str = "", title: str = "",
         bits.append(f"**总分**：{_fmt_num(total)}")
     if date:
         bits.append(f"**评分日期**：{date}")
+    if reviewer or reviewed_at:
+        who = " ".join(x for x in (reviewer, (reviewed_at or "")[:10]) if x)
+        bits.append(f"**人工复核**：{who}")
     body = "　".join(bits)
     return f"# 《技术报告》评分报告\n\n{body}\n\n" if body else "# 《技术报告》评分报告\n\n"
 
 
 def md_for_human(md_text: str, *, code: str = "", school: str = "",
-                 total=None, date: str = "") -> str:
+                 total=None, date: str = "", reviewer: str = "",
+                 reviewed_at: str = "") -> str:
     """产出「给人看」的报告 Markdown：补表头 + 去掉 META 行。
 
     幂等：md 里已经有 `# ` 一级标题时不再补（将来 agent 自己加标题也不会重复）。
@@ -127,7 +132,7 @@ def md_for_human(md_text: str, *, code: str = "", school: str = "",
     header = build_header(code=code, school=school or meta.get("school", ""),
                           title=meta.get("title", ""),
                           total=total if total is not None else meta.get("total"),
-                          date=date)
+                          date=date, reviewer=reviewer, reviewed_at=reviewed_at)
     return header + body
 
 

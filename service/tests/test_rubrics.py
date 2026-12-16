@@ -144,7 +144,7 @@ def main():
         c0.close()
         conn = db.connect(old_db)
         ver = conn.execute("SELECT value FROM schema_meta WHERE key='version'").fetchone()["value"]
-        check(ver == "4", f"版本号 3 → 4（现 {ver}）")
+        check(ver == str(db.SCHEMA_VERSION), f"版本号 3 → {db.SCHEMA_VERSION}（现 {ver}）")
         tables = {r["name"] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         check("rubrics" in tables, "rubrics 表已建")

@@ -141,6 +141,38 @@ def mark(conn, batch_id, code, to_status, actor=None, payload=None, **fields) ->
     _event(conn, batch_id, code, "team.status", frm, to_status, actor, payload)
 
 
+def set_manual(conn, batch_id, code, manual_json, reviewer, at, total, actor=None) -> None:
+    """保存人工复核覆盖 + 新总分，并留痕。"""
+    conn.execute(
+        "UPDATE teams SET manual_json=?, manual_by=?, manual_at=?, total=?, verify='pass',"
+        " updated_at=? WHERE batch_id=? AND code=?",
+        (manual_json, reviewer, at, total, now(), batch_id, code),
+    )
+    _event(conn, batch_id, code, "report.manual",
+           payload={"reviewer": reviewer, "total": total}, actor=actor)
+
+
+def clear_manual(conn, batch_id, code, actor=None, reason=None, total=None) -> bool:
+    """清除人工覆盖（恢复 AI 原判 / 重跑重评）。返回之前是否有过人工版。"""
+    row = conn.execute(
+        "SELECT manual_json FROM teams WHERE batch_id=? AND code=?", (batch_id, code)
+    ).fetchone()
+    if row is None:
+        return False
+    had = bool(row["manual_json"])
+    sets = ["manual_json=NULL", "manual_by=NULL", "manual_at=NULL", "updated_at=?"]
+    vals = [now()]
+    if total is not None:
+        sets.append("total=?")
+        vals.append(total)
+    vals += [batch_id, code]
+    conn.execute(f"UPDATE teams SET {', '.join(sets)} WHERE batch_id=? AND code=?", vals)
+    if had:
+        _event(conn, batch_id, code, "report.reset", payload={"reason": reason or "manual"},
+               actor=actor)
+    return had
+
+
 def fail(conn, batch_id, code, error, actor=None, stage=None, **fields) -> bool:
     """把队伍标为失败。返回是否真的改变了状态。
 

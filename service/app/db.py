@@ -13,7 +13,7 @@
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DDL = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS teams (
     steps         INTEGER,                    -- agent 步数（中位 34，范围 14–66）
     usd           REAL,                       -- 本篇费用（美元）
     result_json   TEXT,                       -- agent 原始结果：run_dir/trace_path/report_path/billing/...
+
+    -- 人工复核（v5 新增）：AI 原报告 report.md 永不覆盖，这里存人工覆盖
+    manual_json   TEXT,                       -- JSON：{reviewer,note,at,items,sections}
+    manual_by     TEXT,                       -- 复核人（可空）
+    manual_at     TEXT,                       -- 复核时间（ISO UTC）
 
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL,
@@ -146,12 +151,18 @@ def migrate(conn: sqlite3.Connection, from_version: int) -> None:
 
     事务内完成；DDL 用的都是 IF NOT EXISTS，重复执行安全。
     v3 → v4：新增 rubrics 表；历史批次/队伍/事件一行都不动。
+    v4 → v5：teams 加人工复核三列（manual_json / manual_by / manual_at）。
     """
     conn.execute("BEGIN IMMEDIATE")
     try:
         if from_version < 4:
             # rubrics 表已由上面的 DDL 幂等建好，这里只抬版本号。
             pass
+        if from_version < 5:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(teams)")}
+            for col in ("manual_json", "manual_by", "manual_at"):
+                if col not in cols:
+                    conn.execute(f"ALTER TABLE teams ADD COLUMN {col} TEXT")
         conn.execute("UPDATE schema_meta SET value=? WHERE key='version'",
                      (str(SCHEMA_VERSION),))
         conn.execute("COMMIT")

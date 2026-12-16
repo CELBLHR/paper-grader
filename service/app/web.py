@@ -30,7 +30,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import paths
 
-from . import auth, db, entry, identify, ingest, reports, repo, rubrics, state, storage, worker
+from . import (auth, db, editing, entry, identify, ingest, pipeline, reports, repo, rubrics,
+               state, storage, worker)
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = paths.SERVICE_DATA / "grader.db"
@@ -526,6 +527,21 @@ def _get_team(conn, bid: str, code: str):
     return row
 
 
+def _manual_dict(team) -> dict | None:
+    """读 teams.manual_json（人工复核覆盖）；没有返回 None。"""
+    try:
+        raw = team["manual_json"]
+    except (KeyError, IndexError):
+        raw = None
+    if not raw:
+        return None
+    try:
+        d = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
 @app.get("/teams/{bid}/{code}", response_class=HTMLResponse)
 def team_report(request: Request, bid: str, code: str):
     """报告在线阅读：Markdown → HTML（报告大量用表格，比直接塞 PDF 好读）。"""
@@ -539,7 +555,16 @@ def team_report(request: Request, bid: str, code: str):
     info = reports.verify_report_available(bid, code, t)
     body = ""
     if info["md"] and info["md"].exists():
-        body = reports.md_to_html(info["md"].read_text(encoding="utf-8"))
+        ai_md = info["md"].read_text(encoding="utf-8")
+        try:
+            rubric = editing.load_rubric_dict(b["rubric_id"]) if b else None
+            human = (editing.human_markdown(ai_md, _manual_dict(t), rubric, t) if rubric else
+                     reports.md_for_human(ai_md, code=code, school=t["school"] or "",
+                                          total=t["total"], date=(t["updated_at"] or "")[:10]))
+        except Exception:  # noqa: BLE001  合成失败退回纯 AI 版
+            human = reports.md_for_human(ai_md, code=code, school=t["school"] or "",
+                                         total=t["total"], date=(t["updated_at"] or "")[:10])
+        body = reports.md_to_html(human)
     return templates.TemplateResponse(request, "report.html",
                                       {"b": b, "t": t, "body": body, "info": info,
                                        "has_pdf": bool(info["pdf"]), "state": state})
@@ -721,23 +746,146 @@ def api_team_report(bid: str, code: str):
         conn.close()
     if not b:
         raise HTTPException(404, "批次不存在")
-    info = reports.verify_report_available(bid, code, t)
-    md = None
-    if info["md"] and info["md"].exists():
-        # 人类可读版：补表头、去掉机器用的 META 行
-        md = reports.md_for_human(info["md"].read_text(encoding="utf-8"),
-                                  code=code, school=t["school"] or "",
-                                  total=t["total"],
-                                  date=(t["updated_at"] or "")[:10])
+    return _report_payload(bid, t, b)
+
+
+def _report_payload(bid: str, t, b) -> dict:
+    """报告接口返回（人工版优先）。GET / PUT / reset 共用同一形状。"""
+    info = reports.verify_report_available(bid, t["code"], t)
+    md_path = info["md"]
+    ai_md = md_path.read_text(encoding="utf-8") if md_path and md_path.exists() else None
+    override = _manual_dict(t)
+    rubric = None
+    if ai_md is not None:
+        try:
+            rubric = editing.load_rubric_dict(b["rubric_id"]) if b else None
+        except Exception:  # noqa: BLE001
+            rubric = None
+    human = None
+    if ai_md is not None:
+        try:
+            human = (editing.human_markdown(ai_md, override, rubric, t) if rubric else
+                     reports.md_for_human(ai_md, code=t["code"], school=t["school"] or "",
+                                          total=t["total"],
+                                          date=(t["updated_at"] or "")[:10]))
+        except Exception:  # noqa: BLE001  合成失败退回纯 AI 版
+            human = reports.md_for_human(ai_md, code=t["code"], school=t["school"] or "",
+                                         total=t["total"],
+                                         date=(t["updated_at"] or "")[:10])
     keys = ("code", "school", "status", "total", "verify", "font_status",
-            "tokens", "steps", "usd", "secs", "error")
-    return {
+            "tokens", "steps", "usd", "secs", "error", "manual_by", "manual_at")
+    team = {k: t[k] for k in keys}
+    team["reviewed"] = bool(override)
+    out = {
         "batch_id": bid,
-        "team": {k: t[k] for k in keys},
-        "report_markdown": md,
+        "team": team,
+        "report_markdown": human,
         "has_pdf": bool(info["pdf"]),
         "run_dir": str(info["run_dir"]) if info["run_dir"] else None,
+        "manual": None,
+        "rubric": None,
+        "report": None,
+        "ai": None,
     }
+    if override:
+        out["manual"] = {
+            "reviewer": override.get("reviewer", "") or "",
+            "note": override.get("note", "") or "",
+            "at": override.get("at", "") or "",
+        }
+    if rubric is not None:
+        st = rubric.get("structure") or {}
+        out["rubric"] = {
+            "id": rubric.get("id"),
+            "total": rubric.get("total"),
+            "bands": st.get("bands") or [],
+            "groups": st.get("groups") or [],
+            "indicators": st.get("indicators") or [],
+        }
+    if ai_md is not None:
+        try:
+            out["report"] = editing.structured(ai_md, override, rubric) if rubric else None
+            out["ai"] = editing.ai_struct(ai_md)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+@app.put("/api/teams/{bid}/{code}/report")
+def api_team_report_update(bid: str, code: str, payload: dict = Body(...)):
+    """人工复核保存：结构化覆盖 → 重算汇总/总分 → 硬校验 → 落库 + 重出 PDF。"""
+    conn = _conn()
+    try:
+        t = _get_team(conn, bid, code)
+        b = repo.get_batch(conn, bid)
+        if not b:
+            raise HTTPException(404, "批次不存在")
+        info = reports.verify_report_available(bid, code, t)
+        md_path = info["md"]
+        if not (md_path and md_path.exists()):
+            raise HTTPException(400, "该队还没有评分报告，无法人工复核")
+        ai_md = md_path.read_text(encoding="utf-8")
+        try:
+            rubric = editing.load_rubric_dict(b["rubric_id"])
+            override = _manual_dict(t)
+            prev_total = editing.structured(ai_md, override, rubric).get("total")
+            new_ov = editing.merge_payload(ai_md, override, payload, rubric)
+            new_md, total = editing.compose(ai_md, new_ov, rubric, prev_total=prev_total)
+            ok, errs, vtotal = editing.validate_md(new_md, b["rubric_id"], t["font_status"])
+        except editing.EditError as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"保存失败：{type(e).__name__}: {e}")
+        if not ok:
+            raise HTTPException(400, "硬校验不通过，未保存：" + "；".join(errs[:8]))
+        if vtotal is not None:
+            total = vtotal
+        # 把同步后的三~七文本存回 override（“七”里的总分已更新为新值）
+        new_ov["sections"] = editing.section_texts(new_md)
+        at = editing.now_iso()
+        new_ov["at"] = at
+        new_ov["at"] = at
+        repo.set_manual(conn, bid, code, json.dumps(new_ov, ensure_ascii=False),
+                        new_ov.get("reviewer", "") or "", at, total, actor="review")
+        t2 = _get_team(conn, bid, code)
+        human = editing.human_markdown(ai_md, new_ov, rubric, t2, total=total)
+        pipeline.render_pdf(md_path, reports.pdf_path(bid, code), text=human)
+        return _report_payload(bid, t2, b)
+    finally:
+        conn.close()
+
+
+@app.post("/api/teams/{bid}/{code}/report/reset")
+def api_team_report_reset(bid: str, code: str):
+    """恢复 AI 原判：清人工覆盖 + 用 AI md 重出 PDF。幂等。"""
+    conn = _conn()
+    try:
+        t = _get_team(conn, bid, code)
+        b = repo.get_batch(conn, bid)
+        if not b:
+            raise HTTPException(404, "批次不存在")
+        info = reports.verify_report_available(bid, code, t)
+        md_path = info["md"]
+        if not (md_path and md_path.exists()):
+            raise HTTPException(400, "该队还没有评分报告")
+        ai_md = md_path.read_text(encoding="utf-8")
+        rubric = None
+        ai_total = None
+        try:
+            rubric = editing.load_rubric_dict(b["rubric_id"])
+            ai_total = editing.structured(ai_md, None, rubric).get("total")
+        except Exception:  # noqa: BLE001
+            rubric = None
+        repo.clear_manual(conn, bid, code, actor="review", reason="restore_ai", total=ai_total)
+        t2 = _get_team(conn, bid, code)
+        human = (editing.human_markdown(ai_md, None, rubric, t2) if rubric else
+                 reports.md_for_human(ai_md, code=code, school=t2["school"] or "",
+                                      total=t2["total"],
+                                      date=(t2["updated_at"] or "")[:10]))
+        pipeline.render_pdf(md_path, reports.pdf_path(bid, code), text=human)
+        return _report_payload(bid, t2, b)
+    finally:
+        conn.close()
 
 
 @app.get("/api/batches/{bid}/progress")
@@ -800,12 +948,14 @@ def api_teams(bid: str):
     conn = _conn()
     try:
         keys = ("code", "school", "status", "total", "verify", "font_status",
-                "words", "tokens", "steps", "usd", "secs", "error")
+                "words", "tokens", "steps", "usd", "secs", "error",
+                "manual_by", "manual_at")
         out = []
         for t in repo.list_teams(conn, bid):
             row = {k: t[k] for k in keys}
             # 报告文件是否存在，让前端能决定要不要显示下载入口（而不是点了才 404）
             row["has_pdf"] = reports.pdf_path(bid, t["code"]).exists()
+            row["reviewed"] = bool(t["manual_json"])
             out.append(row)
         return out
     finally:

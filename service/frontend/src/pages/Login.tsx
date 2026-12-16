@@ -47,9 +47,9 @@ export function LoginPage() {
 
         <div className="login-headline">
           <h1>
-            把六 GB 的材料，
+            参赛技术报告
             <br />
-            变成一份<em>能复核</em>的成绩单。
+            自动批改与<em>复核</em>平台。
           </h1>
           <p>
             上传安装包与队号名单，系统识别每队的主报告，逐篇批改并完成三道自动核对，
