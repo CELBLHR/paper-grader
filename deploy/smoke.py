@@ -82,7 +82,17 @@ def main(argv):
     r = s.get(base + "/api/me", timeout=10)
     check(r.json().get("authenticated") is True, "/api/me 显示已登录")
 
-    print("④ 上传 + 识别（不调用模型）")
+    print("④ 评分细则接口（不花模型钱）")
+    try:
+        r = s.get(base + "/api/rubrics?status=active", timeout=15)
+        items = r.json() if r.status_code == 200 else []
+        ids = [x.get("id") for x in items] if isinstance(items, list) else []
+        check(r.status_code == 200 and "intl-2026-r1" in ids,
+              f"/api/rubrics?status=active → {r.status_code}，含内置 intl-2026-r1")
+    except Exception as e:  # noqa: BLE001
+        check(False, f"/api/rubrics 接口异常：{type(e).__name__}: {e}")
+
+    print("⑤ 上传 + 识别（不调用模型）")
     r = s.post(base + "/api/batches",
                files={"zip_file": ("smoke.zip", tiny_pack(), "application/zip"),
                       "roster_file": ("smoke.csv", roster(), "text/csv")},
@@ -101,7 +111,7 @@ def main(argv):
           f"识别出 2 队（实际 {idf['stats']['teams_identified']}）")
     check(idf["reconcile"]["ok"] is True, "对账通过（名单与包一致）")
 
-    print("⑤ 确认（抽取 → 进待批改）")
+    print("⑥ 确认（抽取 → 进待批改）")
     r = s.post(f"{base}/api/batches/{bid}/confirm", json={}, timeout=120)
     check(r.status_code == 200, f"确认 → {r.status_code}")
     c = r.json() if r.status_code == 200 else {}
