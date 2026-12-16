@@ -156,6 +156,24 @@ function AutoGrowTextarea({
   return <textarea ref={ref} value={value} {...rest} />;
 }
 
+function InlineMarkdown({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        p: ({ children }) => <>{children}</>,
+        a: ({ href, children }) => (
+          <a href={href} target="_blank" rel="noreferrer">
+            {children}
+          </a>
+        ),
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  );
+}
+
 function railDotClass(team: Team): string {
   if (team.reviewed) return 'dot-reviewed';
   if (ABNORMAL_STATUS.has(team.status)) return 'dot-warn';
@@ -742,7 +760,13 @@ export function ReportPage({ reviewMode = false }: { reviewMode?: boolean }) {
               onClick={toggleSec1Editing}
               disabled={saving}
             >
-              {sec1Editing ? '完成本节编辑' : '编辑'}
+              {sec1Editing ? (
+                '完成本节编辑'
+              ) : (
+                <>
+                  <EditOutlined /> 编辑
+                </>
+              )}
             </button>
           )}
         </div>
@@ -852,7 +876,13 @@ export function ReportPage({ reviewMode = false }: { reviewMode?: boolean }) {
                           }
                         >
                           {changed && <span className="cell-mod-dot" />}
-                          {text || (canEdit ? <span className="faint">点击编辑…</span> : '—')}
+                          {text ? (
+                            <InlineMarkdown text={text} />
+                          ) : canEdit ? (
+                            <span className="faint">点击编辑…</span>
+                          ) : (
+                            '—'
+                          )}
                           {canEdit && (
                             <span className={`cell-pencil${changed ? ' changed' : ''}`}>
                               <EditOutlined />
@@ -1142,40 +1172,40 @@ export function ReportPage({ reviewMode = false }: { reviewMode?: boolean }) {
 
         <div className="report-main-wrap">
           <div className="report-inner">
+            <div className="report-crumb-row">
+              <div className="breadcrumb">
+                <Link to="/">批次</Link>
+                <span className="sep">/</span>
+                <Link to={`/batches/${bid}`}>{batchQ.data?.name || bid}</Link>
+                <span className="sep">/</span>
+                <span className="curr">报告</span>
+              </div>
+              {railCollapsed && teams.length > 0 && (
+                <div className="collapsed-switcher" aria-label="切换队伍">
+                  <button
+                    type="button"
+                    aria-label="上一队"
+                    title="上一队"
+                    disabled={!prevTeam}
+                    onClick={() => switchTeam(prevTeam)}
+                  >
+                    <LeftOutlined />
+                  </button>
+                  <span className="switcher-count">{navLabel}</span>
+                  <button
+                    type="button"
+                    aria-label="下一队"
+                    title="下一队"
+                    disabled={!nextTeam}
+                    onClick={() => switchTeam(nextTeam)}
+                  >
+                    <RightOutlined />
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="page-head">
               <div>
-                <div className="report-crumb-row">
-                  <div className="breadcrumb">
-                    <Link to="/">批次</Link>
-                    <span className="sep">/</span>
-                    <Link to={`/batches/${bid}`}>{batchQ.data?.name || bid}</Link>
-                    <span className="sep">/</span>
-                    <span className="curr">报告</span>
-                  </div>
-                  {railCollapsed && teams.length > 0 && (
-                    <div className="collapsed-switcher" aria-label="切换队伍">
-                      <button
-                        type="button"
-                        aria-label="上一队"
-                        title="上一队"
-                        disabled={!prevTeam}
-                        onClick={() => switchTeam(prevTeam)}
-                      >
-                        <LeftOutlined />
-                      </button>
-                      <span className="switcher-count">{navLabel}</span>
-                      <button
-                        type="button"
-                        aria-label="下一队"
-                        title="下一队"
-                        disabled={!nextTeam}
-                        onClick={() => switchTeam(nextTeam)}
-                      >
-                        <RightOutlined />
-                      </button>
-                    </div>
-                  )}
-                </div>
                 <div className="page-title-row">
                   <h1 className="page-title">
                     {team.code} {team.school}
@@ -1200,7 +1230,7 @@ export function ReportPage({ reviewMode = false }: { reviewMode?: boolean }) {
                   </div>
                 ) : (
                   <>
-                    <Button icon={<EditOutlined />} onClick={enterReview}>
+                    <Button type="primary" icon={<EditOutlined />} onClick={enterReview}>
                       人工复核
                     </Button>
                     {data.has_pdf && (

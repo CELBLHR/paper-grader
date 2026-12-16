@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App as AntApp, Button, Segmented, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -8,6 +8,7 @@ import {
   DeleteOutlined,
   ImportOutlined,
   ReloadOutlined,
+  RightOutlined,
   StopOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
@@ -34,6 +35,7 @@ function deleteBlockReason(r: RubricSummary): string {
 }
 
 export function RubricListPage() {
+  const navigate = useNavigate();
   const { message, modal } = AntApp.useApp();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>('all');
@@ -102,13 +104,9 @@ export function RubricListPage() {
       width: 260,
       render: (_, r) => (
         <div style={{ minWidth: 0 }}>
-          <Link
-            to={`/rubrics/${r.id}`}
-            style={{ fontWeight: 600, color: '#14171c' }}
-            title={r.name}
-          >
+          <div className="row-main-title" title={r.name}>
             {r.name}
-          </Link>
+          </div>
           <div className="cell-sub">
             {RUBRIC_SOURCE[r.source]}
             {r.source === 'imported' && r.source_file ? ` · ${truncate(r.source_file, 24)}` : ''}
@@ -193,58 +191,67 @@ export function RubricListPage() {
     {
       title: '',
       key: 'action',
-      width: 180,
+      width: 190,
       align: 'right',
       render: (_, r) => {
-        const reason = deleteBlockReason(r);
+        const canDelete = !deleteBlockReason(r);
+        const isDraft = r.status === 'draft';
         return (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 2,
-              flexWrap: 'wrap',
-            }}
-          >
-            <Link to={`/rubrics/${r.id}`}>
-              <Button size="small" type={r.status === 'draft' ? 'primary' : 'default'} ghost={r.status === 'draft'}>
-                {r.status === 'draft' ? '去核对' : '查看'}
-              </Button>
-            </Link>
-            {r.status === 'active' && (
-              <Button
-                size="small"
-                type="text"
-                icon={<StopOutlined />}
-                onClick={() => setArchived(r, true)}
-              >
-                停用
-              </Button>
-            )}
-            {r.status === 'archived' && (
-              <Button
-                size="small"
-                type="text"
-                icon={<UndoOutlined />}
-                onClick={() => setArchived(r, false)}
-              >
-                恢复
-              </Button>
-            )}
-            <Tooltip title={reason}>
-              <span>
-                <Button
-                  size="small"
-                  type="text"
-                  danger
-                  icon={<DeleteOutlined />}
-                  disabled={Boolean(reason)}
-                  onClick={() => remove(r)}
-                />
+          <div className="row-end-cell">
+            <div className="row-hover-actions">
+              {r.status === 'active' && (
+                <button
+                  type="button"
+                  className="row-quick-btn"
+                  title="停用该评分细则"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setArchived(r, true);
+                  }}
+                >
+                  <StopOutlined />
+                  停用
+                </button>
+              )}
+              {r.status === 'archived' && (
+                <button
+                  type="button"
+                  className="row-quick-btn"
+                  title="恢复启用该评分细则"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setArchived(r, false);
+                  }}
+                >
+                  <UndoOutlined />
+                  恢复
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  className="row-quick-btn row-quick-btn-danger"
+                  title="删除评分细则"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(r);
+                  }}
+                >
+                  <DeleteOutlined />
+                  删除
+                </button>
+              )}
+            </div>
+            {isDraft ? (
+              <span className="row-action-cta">
+                去核对 <RightOutlined style={{ fontSize: 10 }} />
               </span>
-            </Tooltip>
-          </span>
+            ) : (
+              <span className="row-chevron">
+                <RightOutlined />
+              </span>
+            )}
+          </div>
         );
       },
     },
@@ -253,7 +260,7 @@ export function RubricListPage() {
   return (
     <>
       <PageHeader
-        breadcrumb={[{ label: '评分细则' }]}
+        breadcrumb={[{ label: '评分标准' }]}
         title="评分细则"
         sub="上传评分细则 PDF，核对后即可启用；只有已启用的评分细则才能在新批次中选用。"
         actions={
@@ -330,6 +337,18 @@ export function RubricListPage() {
           loading={q.isLoading}
           pagination={false}
           scroll={{ x: 1090 }}
+          onRow={(r) => ({
+            tabIndex: 0,
+            className: 'clickable-row',
+            onClick: () => navigate(`/rubrics/${r.id}`),
+            onKeyDown: (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                navigate(`/rubrics/${r.id}`);
+              }
+            },
+          })}
           locale={{
             emptyText: q.isLoading ? (
               <div style={{ padding: 40 }} />

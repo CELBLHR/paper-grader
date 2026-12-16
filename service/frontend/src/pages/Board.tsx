@@ -330,17 +330,19 @@ export function BoardPage() {
   const needConfirmFirst =
     ['identified', 'uploaded', 'created'].includes(batch.status) && teams.length === 0;
 
+  const hasPending = !running && (stats?.pending ?? 0) > 0;
+
   return (
     <>
+      <div className="breadcrumb">
+        <Link to="/">批次</Link>
+        <span className="sep">/</span>
+        <span className="curr">
+          {batch.name} · {batch.id}
+        </span>
+      </div>
       <div className="page-head">
         <div>
-          <div className="breadcrumb">
-            <Link to="/">批次</Link>
-            <span className="sep">/</span>
-            <span className="curr">
-              {batch.name} · {batch.id}
-            </span>
-          </div>
           <div className="page-title-row">
             <h1 className="page-title">队列看板</h1>
             <Pill tone={meta.tone}>{meta.label}</Pill>
@@ -363,7 +365,11 @@ export function BoardPage() {
           <Button icon={<FileExcelOutlined />} onClick={exportXlsx}>
             导出汇总表
           </Button>
-          <Button icon={<DownloadOutlined />} onClick={exportZip}>
+          <Button
+            type={hasPending || needConfirmFirst ? 'default' : 'primary'}
+            icon={<DownloadOutlined />}
+            onClick={exportZip}
+          >
             打包下载
           </Button>
         </div>
