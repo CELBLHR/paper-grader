@@ -65,8 +65,14 @@ function isScoredTeam(t: Team): boolean {
 
 function decorateTeam(t: Team, bid: string): Team {
   const manual = state.manuals[manualKey(bid, t.code)];
+  const aiTotal = isScoredTeam(t)
+    ? (state.aiTotals[manualKey(bid, t.code)] ?? t.total ?? null)
+    : null;
   return {
     ...t,
+    title: t.title ?? null,
+    ai_total: aiTotal,
+    scored_at: t.scored_at ?? null,
     reviewed: Boolean(manual),
     manual_by: manual?.reviewer || null,
     manual_at: manual?.at || null,
@@ -318,7 +324,7 @@ export function mockReport(id: string, code: string): TeamReport {
   const manual = state.manuals[key];
   const scored = isScoredTeam(team);
   const aiTotal = scored ? (state.aiTotals[key] ?? team.total ?? 0) : 0;
-  const ai = scored ? makeMockAi(aiTotal) : null;
+  const ai = scored ? makeMockAi(aiTotal, team.title ?? null) : null;
   const report = scored ? (manual ? structuredClone(manual.report) : makeMockReportBody(aiTotal)) : null;
   const markdown =
     scored && report

@@ -253,7 +253,7 @@ export function RubricListPage() {
   return (
     <>
       <PageHeader
-        eyebrow="评分标准"
+        breadcrumb={[{ label: '评分细则' }]}
         title="评分细则"
         sub="上传评分细则 PDF，核对后即可启用；只有已启用的评分细则才能在新批次中选用。"
         actions={

@@ -82,8 +82,10 @@ export function RubricImportPage() {
   return (
     <>
       <PageHeader
-        back={{ to: '/rubrics', label: '返回评分细则' }}
-        eyebrow="评分细则"
+        breadcrumb={[
+          { label: '评分细则', to: '/rubrics' },
+          { label: '上传评分细则 PDF' },
+        ]}
         title="上传评分细则 PDF"
         sub="上传赛区的技术报告评分细则。识别整理通常需要 10–30 秒（扫描件可能更久）；完成后停在确认页，核对无误后才能启用。"
       />

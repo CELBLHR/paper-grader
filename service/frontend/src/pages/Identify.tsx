@@ -256,12 +256,11 @@ export function IdentifyPage() {
   return (
     <>
       <PageHeader
-        back={{ to: '/', label: '返回批次列表' }}
-        eyebrow={
-          <>
-            识别确认 <span className="sep">/</span> <span className="mono">{bid}</span>
-          </>
-        }
+        breadcrumb={[
+          { label: '批次', to: '/' },
+          { label: batch?.name ?? bid, to: `/batches/${bid}` },
+          { label: '识别确认' },
+        ]}
         title={batch?.name ?? '识别结果'}
         sub={
           <>

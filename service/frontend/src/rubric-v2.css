@@ -1,0 +1,1114 @@
+/* Scoped visual styles for the rubric detail redesign. Generated from prototype/rubric-*.html. */
+/* Generated from rubric-verify-redesign.html; scoped to .rubric-v2.rv-draft */
+.rubric-v2.rv-draft {
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-hover: #f6f8ff;
+      --line: #e5e7eb;
+      --line-2: #eef0f3;
+      --ink: #14171c;
+      --ink-2: #3a414c;
+      --doc-ink: #22262d;
+      --muted: #667080;
+      --faint: #98a0aa;
+      --primary: #2b54d9;
+      --primary-2: #1e42b8;
+      --primary-soft: #eef3ff;
+      --primary-ring: rgba(43, 84, 217, 0.14);
+      --ok: #0b6b4a;
+      --ok-soft: #e8f6ef;
+      --warn: #9a5b13;
+      --warn-soft: #fdf6e7;
+      --danger: #c83232;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+      --topbar-h: 56px; }
+    .rubric-v2.rv-draft * { box-sizing: border-box; }
+    .rubric-v2.rv-draft button, .rubric-v2.rv-draft input, .rubric-v2.rv-draft textarea { font-family: inherit; color: inherit; }
+
+    .rubric-v2.rv-draft .mono {
+      font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .rubric-v2.rv-draft .hidden { display: none !important; }
+
+    /* ==================== Global 56px Topbar ==================== */
+    .rubric-v2.rv-draft .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--topbar-h);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
+    }
+    .rubric-v2.rv-draft .topbar-left { display: flex; align-items: center; gap: 24px; }
+    .rubric-v2.rv-draft .brand { display: flex; align-items: center; gap: 10px; }
+    .rubric-v2.rv-draft .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #2b54d9, #1e42b8);
+      color: #fff; display: grid; place-items: center;
+      box-shadow: 0 2px 6px rgba(43, 84, 217, 0.25);
+    }
+    .rubric-v2.rv-draft .brand-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .rubric-v2.rv-draft .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .rubric-v2.rv-draft .top-nav { display: flex; align-items: center; gap: 4px; }
+    .rubric-v2.rv-draft .top-nav-item {
+      border: none; background: transparent; padding: 7px 14px;
+      border-radius: var(--radius-sm); font-size: 13.5px; font-weight: 500;
+      color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      transition: background 140ms, color 140ms;
+    }
+    .rubric-v2.rv-draft .top-nav-item:hover { background: var(--surface-subtle); color: var(--ink); }
+    .rubric-v2.rv-draft .top-nav-item.active { background: var(--primary-soft); color: var(--primary-2); font-weight: 600; }
+
+    .rubric-v2.rv-draft .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .rubric-v2.rv-draft .btn-ghost {
+      border: none; background: transparent; color: var(--muted); font-size: 13px;
+      padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .rubric-v2.rv-draft .btn-ghost:hover { background: var(--canvas); color: var(--ink); }
+
+    /* ==================== Shared Controls ==================== */
+    .rubric-v2.rv-draft .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 140ms; white-space: nowrap;
+    }
+    .rubric-v2.rv-draft .btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: #d1d5db; color: var(--ink); }
+    .rubric-v2.rv-draft .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .rubric-v2.rv-draft .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+    .rubric-v2.rv-draft .btn-primary {
+      background: var(--primary); border-color: var(--primary); color: #fff;
+      box-shadow: 0 1px 2px rgba(43, 84, 217, 0.22);
+    }
+    .rubric-v2.rv-draft .btn-primary:hover:not(:disabled) { background: var(--primary-2); border-color: var(--primary-2); color: #fff; }
+    .rubric-v2.rv-draft .btn-danger-ghost { border-color: transparent; background: transparent; color: var(--muted); }
+    .rubric-v2.rv-draft .btn-danger-ghost:hover { color: var(--danger); background: var(--danger-soft); border-color: #fecaca; }
+
+    .rubric-v2.rv-draft .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 12px; font-weight: 500; padding: 2px 9px;
+      border-radius: 999px; line-height: 1.5; white-space: nowrap;
+    }
+    .rubric-v2.rv-draft .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .rubric-v2.rv-draft .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .rubric-v2.rv-draft .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .rubric-v2.rv-draft .pill-danger { background: var(--danger-soft); color: var(--danger); }
+    .rubric-v2.rv-draft .pill-neutral { background: #eef0f3; color: var(--muted); }
+
+    .rubric-v2.rv-draft .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+    }
+
+    /* ==================== Page Shell ==================== */
+    .rubric-v2.rv-draft .page {
+      max-width: 1248px;
+      margin: 0 auto;
+      padding: 26px 32px 72px;
+    }
+    .rubric-v2.rv-draft .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .rubric-v2.rv-draft .crumb {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted); margin-bottom: 6px;
+    }
+    .rubric-v2.rv-draft .crumb a { color: var(--muted); text-decoration: none; cursor: pointer; }
+    .rubric-v2.rv-draft .crumb a:hover { color: var(--primary); text-decoration: underline; }
+    .rubric-v2.rv-draft .crumb .sep { color: var(--faint); }
+    .rubric-v2.rv-draft .crumb .curr { color: var(--ink-2); font-weight: 500; }
+
+    .rubric-v2.rv-draft .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rubric-v2.rv-draft .page-title {
+      margin: 0; font-size: 24px; font-weight: 700;
+      letter-spacing: -0.02em; color: var(--ink);
+    }
+    .rubric-v2.rv-draft .page-sub {
+      margin: 5px 0 0; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .rubric-v2.rv-draft .sub-sep { color: #d1d5db; }
+    .rubric-v2.rv-draft .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Quiet inline notice shown ONLY when there is a validation error */
+    .rubric-v2.rv-draft .quiet-error-bar {
+      margin-bottom: 16px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid #f5c2c2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--danger);
+    }
+
+    /* ==================== Main 2-Column Layout (100% Top-Aligned!) ==================== */
+    .rubric-v2.rv-draft .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 396px;
+      gap: 20px;
+      align-items: start;
+    }
+    .rubric-v2.rv-draft .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .rubric-v2.rv-draft .sec-card { padding: 20px 24px 22px; }
+    .rubric-v2.rv-draft .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .rubric-v2.rv-draft .sec-head-left { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .rubric-v2.rv-draft .sec-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+    .rubric-v2.rv-draft .sec-count {
+      font-size: 12px; font-weight: 500; color: var(--muted);
+      background: var(--canvas); padding: 1px 8px; border-radius: 999px;
+    }
+    .rubric-v2.rv-draft .sec-desc { font-size: 12px; color: var(--faint); }
+
+    /* ==================== Card 1: Basic Info ==================== */
+    .rubric-v2.rv-draft .edit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px 16px;
+    }
+    .rubric-v2.rv-draft .field label {
+      display: block; font-size: 12px; font-weight: 500;
+      color: var(--ink-2); margin-bottom: 5px;
+    }
+    .rubric-v2.rv-draft .field input {
+      width: 100%; height: 36px; padding: 0 11px;
+      border-radius: var(--radius-sm); border: 1px solid var(--line);
+      background: #fff; font-size: 13px; color: var(--ink); outline: none;
+      transition: border-color 140ms, box-shadow 140ms;
+    }
+    .rubric-v2.rv-draft .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .rubric-v2.rv-draft .field input.input-err { border-color: var(--danger); }
+    .rubric-v2.rv-draft .field-static {
+      height: 36px; display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted);
+    }
+
+    /* ==================== Card 2: Indicators & Tiers (Calm Monochrome Palette!) ==================== */
+    .rubric-v2.rv-draft .dim-group {
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .rubric-v2.rv-draft .dim-group:last-child { margin-bottom: 0; }
+    .rubric-v2.rv-draft .dim-head {
+      padding: 10px 16px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .rubric-v2.rv-draft .dim-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .rubric-v2.rv-draft .code-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; height: 22px; padding: 0 6px;
+      border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      background: var(--canvas); color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .rubric-v2.rv-draft .dim-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .rubric-v2.rv-draft .dim-score-ctrl {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .rubric-v2.rv-draft .score-mismatch-text { color: var(--danger); font-weight: 600; }
+
+    .rubric-v2.rv-draft .num-input {
+      width: 50px; height: 28px; text-align: center;
+      border-radius: 6px; border: 1px solid #d1d5db; background: #fff;
+      font-size: 12.5px; font-weight: 600; color: var(--ink); outline: none;
+      transition: border-color 130ms, box-shadow 130ms;
+    }
+    .rubric-v2.rv-draft .num-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .rubric-v2.rv-draft .num-input.err { border-color: var(--danger); color: var(--danger); }
+    .rubric-v2.rv-draft .num-input-mini { width: 40px; height: 24px; font-size: 12px; }
+
+    .rubric-v2.rv-draft .ind-item { border-bottom: 1px solid var(--line-2); }
+    .rubric-v2.rv-draft .ind-item:last-child { border-bottom: none; }
+    .rubric-v2.rv-draft .ind-row {
+      width: 100%; border: none; background: transparent;
+      padding: 11px 16px; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      transition: background 130ms;
+    }
+    .rubric-v2.rv-draft .ind-row:hover { background: var(--surface-hover); }
+    .rubric-v2.rv-draft .ind-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .rubric-v2.rv-draft .ind-chevron { color: var(--faint); display: inline-flex; transition: transform 160ms; flex-shrink: 0; }
+    .rubric-v2.rv-draft .ind-item.open .ind-chevron { transform: rotate(90deg); color: var(--primary); }
+    .rubric-v2.rv-draft .ind-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+    .rubric-v2.rv-draft .ind-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; font-size: 12.5px; color: var(--muted); }
+
+    /* Expanded Indicator Editor: Neutral 2x2 Grid (No Rainbow Colors!) */
+    .rubric-v2.rv-draft .ind-editor {
+      padding: 4px 16px 16px 40px;
+      background: #fff;
+    }
+    .rubric-v2.rv-draft .ind-editor-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .rubric-v2.rv-draft .ind-inline-err {
+      font-size: 12px; color: var(--danger);
+    }
+    .rubric-v2.rv-draft .tier-edit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .rubric-v2.rv-draft .tier-card {
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--surface-subtle);
+      transition: border-color 140ms, background 140ms;
+    }
+    .rubric-v2.rv-draft .tier-card:focus-within {
+      border-color: #c7d6fa;
+      background: #fff;
+    }
+    .rubric-v2.rv-draft .tier-card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
+    }
+    /* Subtle semantic tier badges (matches enabled read-only detail view) */
+    .rubric-v2.rv-draft .tier-label {
+      font-size: 11.5px; font-weight: 700;
+      padding: 1px 7px; border-radius: 5px;
+    }
+    .rubric-v2.rv-draft .tier-a { background: var(--ok-soft); color: var(--ok); }
+    .rubric-v2.rv-draft .tier-b { background: var(--primary-soft); color: var(--primary-2); }
+    .rubric-v2.rv-draft .tier-c { background: var(--warn-soft); color: var(--warn); }
+    .rubric-v2.rv-draft .tier-d { background: var(--danger-soft); color: var(--danger); }
+    .rubric-v2.rv-draft .range-inputs {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; color: var(--muted);
+    }
+    .rubric-v2.rv-draft .tier-ta {
+      width: 100%; border: 1px solid var(--line); border-radius: 6px;
+      padding: 7px 9px; font-size: 12px; line-height: 1.6;
+      color: var(--doc-ink); background: #fff;
+      resize: none; overflow: hidden; outline: none; display: block;
+    }
+    .rubric-v2.rv-draft .tier-ta:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+
+    /* ==================== Card 3: Auto-Checks (Strictly Matching Existing Capabilities!) ==================== */
+    .rubric-v2.rv-draft .check-list { display: flex; flex-direction: column; gap: 10px; }
+    .rubric-v2.rv-draft .check-row {
+      padding: 13px 16px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      transition: opacity 140ms;
+    }
+    .rubric-v2.rv-draft .check-row.is-off { opacity: 0.62; }
+    .rubric-v2.rv-draft .check-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+    .rubric-v2.rv-draft .toggle {
+      width: 36px; height: 20px; border-radius: 999px; border: none;
+      background: var(--primary); position: relative; cursor: pointer;
+      flex-shrink: 0; margin-top: 2px; transition: background 150ms;
+    }
+    .rubric-v2.rv-draft .toggle::after {
+      content: ""; position: absolute; top: 2px; left: 18px;
+      width: 16px; height: 16px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.18); transition: left 150ms;
+    }
+    .rubric-v2.rv-draft .toggle.off { background: #cbd5e1; }
+    .rubric-v2.rv-draft .toggle.off::after { left: 2px; }
+    .rubric-v2.rv-draft .check-title { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+    .rubric-v2.rv-draft .check-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .rubric-v2.rv-draft .addable-box {
+      margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+    }
+    .rubric-v2.rv-draft .addable-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+    .rubric-v2.rv-draft .addable-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 2px; border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-draft .addable-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    /* ==================== Card 4: Non-Auto-Check Requirements (100% Intact!) ==================== */
+    .rubric-v2.rv-draft .req-list { display: flex; flex-direction: column; }
+    .rubric-v2.rv-draft .req-row {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 11px 4px; border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-draft .req-row:first-child { padding-top: 2px; }
+    .rubric-v2.rv-draft .req-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .rubric-v2.rv-draft .req-badge {
+      min-width: 34px; height: 22px; border-radius: 6px;
+      background: var(--canvas); border: 1px solid var(--line);
+      color: var(--ink-2); font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .rubric-v2.rv-draft .req-content { min-width: 0; flex: 1; }
+    .rubric-v2.rv-draft .req-title { font-size: 13.5px; font-weight: 500; color: var(--ink); line-height: 1.45; }
+    .rubric-v2.rv-draft .req-reason { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+
+    /* ==================== Right Sticky Reference Panel (Clean, Realistic, Zero Fake Highlights!) ==================== */
+    .rubric-v2.rv-draft .ref-card {
+      position: sticky;
+      top: calc(var(--topbar-h) + 20px);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - var(--topbar-h) - 36px);
+      overflow: hidden;
+    }
+    .rubric-v2.rv-draft .ref-head {
+      padding: 12px 18px 0;
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-shrink: 0;
+    }
+    .rubric-v2.rv-draft .ref-tabs { display: flex; gap: 18px; }
+    .rubric-v2.rv-draft .ref-tab {
+      border: none; background: transparent;
+      padding: 4px 2px 11px; font-size: 13px; font-weight: 500;
+      color: var(--muted); cursor: pointer; position: relative;
+    }
+    .rubric-v2.rv-draft .ref-tab:hover { color: var(--ink); }
+    .rubric-v2.rv-draft .ref-tab.active { color: var(--primary-2); font-weight: 600; }
+    .rubric-v2.rv-draft .ref-tab.active::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 2px; background: var(--primary); border-radius: 2px 2px 0 0;
+    }
+    .rubric-v2.rv-draft .ref-expand-btn {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 12px; padding: 4px 7px; border-radius: 6px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      margin-bottom: 7px;
+    }
+    .rubric-v2.rv-draft .ref-expand-btn:hover { background: var(--canvas); color: var(--ink); }
+
+    .rubric-v2.rv-draft .ref-body {
+      padding: 16px 18px 20px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--doc-ink);
+    }
+
+    /* Clean Proof View */
+    .rubric-v2.rv-draft .ref-doc-title {
+      margin: 0 0 12px;
+      font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.4;
+    }
+    .rubric-v2.rv-draft .ref-meta-chips {
+      display: flex; flex-wrap: wrap; gap: 6px 8px;
+      margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-draft .ref-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; color: var(--muted);
+      background: var(--surface-subtle); border: 1px solid var(--line-2);
+      padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+    }
+    .rubric-v2.rv-draft .ref-chip strong { color: var(--ink); font-weight: 600; }
+
+    .rubric-v2.rv-draft .ref-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.6; }
+    .rubric-v2.rv-draft .ref-table th {
+      background: var(--surface-subtle); border: 1px solid #e8eaee;
+      padding: 7px 8px; font-weight: 600; color: var(--ink-2); text-align: left; white-space: nowrap;
+    }
+    .rubric-v2.rv-draft .ref-table td { border: 1px solid #e8eaee; padding: 7px 8px; vertical-align: top; }
+
+    /* Plain Realistic Embedded PDF Viewer Placeholder (No Fake Highlighter!) */
+    .rubric-v2.rv-draft .pdf-frame {
+      background: #f1f3f6;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .rubric-v2.rv-draft .pdf-sheet {
+      background: #fff;
+      border: 1px solid #dcdfe6;
+      border-radius: 3px;
+      padding: 18px 16px;
+      font-size: 12px;
+      line-height: 1.75;
+      color: #22262d;
+      box-shadow: 0 1px 4px rgba(16, 24, 40, 0.06);
+    }
+    .rubric-v2.rv-draft .pdf-sheet h4 { margin: 0 0 10px; text-align: center; font-size: 13px; }
+    .rubric-v2.rv-draft .pdf-mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 8px; }
+    .rubric-v2.rv-draft .pdf-mini-table th, .rubric-v2.rv-draft .pdf-mini-table td {
+      border: 1px solid #d1d5db; padding: 5px 6px; text-align: left; vertical-align: top;
+    }
+    .rubric-v2.rv-draft .pdf-mini-table th { background: #f9fafb; font-weight: 600; }
+
+    /* Toast */
+    .rubric-v2.rv-draft .toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #14171c; color: #fff; padding: 10px 18px;
+      border-radius: 10px; font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      opacity: 0; pointer-events: none; transition: all 180ms; z-index: 80;
+    }
+    .rubric-v2.rv-draft .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1100px) {
+      .rubric-v2.rv-draft .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+      .rubric-v2.rv-draft .ref-card { position: static; max-height: none; }
+    }
+    @media (max-width: 720px) {
+      .rubric-v2.rv-draft .edit-grid, .rubric-v2.rv-draft .tier-edit-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  
+/* Generated from rubric-detail-redesign.html; scoped to .rubric-v2.rv-detail */
+.rubric-v2.rv-detail {
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-hover: #f6f8ff;
+      --line: #e5e7eb;
+      --line-2: #eef0f3;
+      --ink: #14171c;
+      --ink-2: #3a414c;
+      --doc-ink: #22262d;
+      --muted: #667080;
+      --faint: #98a0aa;
+      --primary: #2b54d9;
+      --primary-2: #1e42b8;
+      --primary-soft: #eef3ff;
+      --primary-ring: rgba(43, 84, 217, 0.16);
+      --ok: #0b6b4a;
+      --ok-soft: #e8f6ef;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+      --topbar-h: 56px; }
+    .rubric-v2.rv-detail * { box-sizing: border-box; }
+    .rubric-v2.rv-detail button, .rubric-v2.rv-detail input, .rubric-v2.rv-detail textarea { font-family: inherit; color: inherit; }
+
+    .rubric-v2.rv-detail .mono {
+      font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .rubric-v2.rv-detail .hidden { display: none !important; }
+
+    /* ==================== Global 56px Topbar (Identical to Report Redesign) ==================== */
+    .rubric-v2.rv-detail .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--topbar-h);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
+    }
+    .rubric-v2.rv-detail .topbar-left { display: flex; align-items: center; gap: 24px; }
+    .rubric-v2.rv-detail .brand { display: flex; align-items: center; gap: 10px; }
+    .rubric-v2.rv-detail .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #2b54d9, #1e42b8);
+      color: #fff; display: grid; place-items: center;
+      box-shadow: 0 2px 6px rgba(43, 84, 217, 0.28);
+    }
+    .rubric-v2.rv-detail .brand-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .rubric-v2.rv-detail .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .rubric-v2.rv-detail .top-nav { display: flex; align-items: center; gap: 4px; }
+    .rubric-v2.rv-detail .top-nav-item {
+      border: none; background: transparent; padding: 7px 14px;
+      border-radius: var(--radius-sm); font-size: 13.5px; font-weight: 500;
+      color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      transition: background 140ms, color 140ms;
+    }
+    .rubric-v2.rv-detail .top-nav-item:hover { background: var(--surface-subtle); color: var(--ink); }
+    .rubric-v2.rv-detail .top-nav-item.active { background: var(--primary-soft); color: var(--primary-2); font-weight: 600; }
+
+    .rubric-v2.rv-detail .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .rubric-v2.rv-detail .state-demo-switch {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--canvas); border: 1px solid var(--line);
+      border-radius: 8px; padding: 2px; font-size: 12px;
+    }
+    .rubric-v2.rv-detail .state-demo-switch button {
+      border: none; background: transparent; padding: 4px 10px;
+      border-radius: 6px; font-size: 12px; color: var(--muted); cursor: pointer;
+      transition: all 130ms;
+    }
+    .rubric-v2.rv-detail .state-demo-switch button.active {
+      background: var(--surface); color: var(--ink); font-weight: 600;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+    }
+    .rubric-v2.rv-detail .btn-ghost {
+      border: none; background: transparent; color: var(--muted); font-size: 13px;
+      padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .rubric-v2.rv-detail .btn-ghost:hover { background: var(--canvas); color: var(--ink); }
+
+    /* ==================== Shared Controls ==================== */
+    .rubric-v2.rv-detail .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 140ms; white-space: nowrap;
+    }
+    .rubric-v2.rv-detail .btn:hover { background: var(--surface-subtle); border-color: #d1d5db; color: var(--ink); }
+    .rubric-v2.rv-detail .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+    .rubric-v2.rv-detail .btn-primary {
+      background: var(--primary); border-color: var(--primary); color: #fff;
+      box-shadow: 0 1px 2px rgba(43, 84, 217, 0.24);
+    }
+    .rubric-v2.rv-detail .btn-primary:hover { background: var(--primary-2); border-color: var(--primary-2); color: #fff; }
+    .rubric-v2.rv-detail .btn-danger-outline { color: var(--danger); border-color: #fecaca; }
+    .rubric-v2.rv-detail .btn-danger-outline:hover { background: var(--danger-soft); border-color: #fca5a5; color: var(--danger); }
+
+    .rubric-v2.rv-detail .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 12px; font-weight: 500; padding: 2px 9px;
+      border-radius: 999px; line-height: 1.5; white-space: nowrap;
+    }
+    .rubric-v2.rv-detail .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .rubric-v2.rv-detail .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .rubric-v2.rv-detail .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .rubric-v2.rv-detail .pill-primary { background: var(--primary-soft); color: var(--primary-2); }
+    .rubric-v2.rv-detail .pill-neutral { background: #eef0f3; color: var(--muted); }
+
+    .rubric-v2.rv-detail .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+    }
+
+    /* ==================== Page Shell (Same max-width & padding as entire app) ==================== */
+    .rubric-v2.rv-detail .page {
+      max-width: 1248px;
+      margin: 0 auto;
+      padding: 26px 32px 72px;
+    }
+    .rubric-v2.rv-detail .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .rubric-v2.rv-detail .crumb {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted); margin-bottom: 6px;
+    }
+    .rubric-v2.rv-detail .crumb a { color: var(--muted); text-decoration: none; cursor: pointer; }
+    .rubric-v2.rv-detail .crumb a:hover { color: var(--primary); text-decoration: underline; }
+    .rubric-v2.rv-detail .crumb .sep { color: var(--faint); }
+    .rubric-v2.rv-detail .crumb .curr { color: var(--ink-2); font-weight: 500; }
+
+    .rubric-v2.rv-detail .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rubric-v2.rv-detail .page-title {
+      margin: 0; font-size: 24px; font-weight: 700;
+      letter-spacing: -0.02em; color: var(--ink);
+    }
+    .rubric-v2.rv-detail .page-sub {
+      margin: 5px 0 0; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .rubric-v2.rv-detail .sub-sep { color: #d1d5db; }
+    .rubric-v2.rv-detail .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* ==================== Top 4-Col Meta Strip (Unified with Report Preview Page!) ==================== */
+    .rubric-v2.rv-detail .meta-strip {
+      display: grid;
+      grid-template-columns: 1.05fr 1.35fr 1.15fr 1.2fr;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .rubric-v2.rv-detail .meta-cell {
+      padding: 14px 20px;
+      border-right: 1px solid var(--line-2);
+      display: flex; flex-direction: column; justify-content: center; gap: 3px;
+      min-width: 0;
+    }
+    .rubric-v2.rv-detail .meta-cell:last-child { border-right: none; }
+    .rubric-v2.rv-detail .meta-cell.accent {
+      background: linear-gradient(135deg, #f4f7ff, #ffffff 74%);
+    }
+    .rubric-v2.rv-detail .meta-label { font-size: 12px; color: var(--muted); }
+    .rubric-v2.rv-detail .meta-val {
+      font-size: 15px; font-weight: 600; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .rubric-v2.rv-detail .meta-big {
+      font-size: 26px; font-weight: 700; line-height: 1.1;
+      color: var(--primary-2); letter-spacing: -0.02em;
+    }
+    .rubric-v2.rv-detail .meta-sub { font-size: 12px; color: var(--muted); }
+
+    /* Editable basic info card (ONLY shown in 待确认 editable mode) */
+    .rubric-v2.rv-detail .basic-edit-card {
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+    .rubric-v2.rv-detail .edit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px 18px;
+      margin-top: 14px;
+    }
+    .rubric-v2.rv-detail .field label {
+      display: block; font-size: 12px; font-weight: 500;
+      color: var(--ink-2); margin-bottom: 5px;
+    }
+    .rubric-v2.rv-detail .field input {
+      width: 100%; height: 36px; padding: 0 11px;
+      border-radius: var(--radius-sm); border: 1px solid var(--line);
+      background: #fff; font-size: 13px; outline: none;
+      transition: border-color 140ms, box-shadow 140ms;
+    }
+    .rubric-v2.rv-detail .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+
+    /* ==================== Main 2-Column Workspace (Top-Aligned!) ==================== */
+    .rubric-v2.rv-detail .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 396px;
+      gap: 20px;
+      align-items: start;
+    }
+    .rubric-v2.rv-detail .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .rubric-v2.rv-detail .sec-card {
+      padding: 20px 24px 22px;
+    }
+    .rubric-v2.rv-detail .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .rubric-v2.rv-detail .sec-head-left { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .rubric-v2.rv-detail .sec-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+    .rubric-v2.rv-detail .sec-count {
+      font-size: 12px; font-weight: 500; color: var(--muted);
+      background: var(--canvas); padding: 1px 8px; border-radius: 999px;
+    }
+    .rubric-v2.rv-detail .sec-desc { font-size: 12px; color: var(--faint); }
+
+    /* ==================== Card 1: Indicators & Tiers ==================== */
+    .rubric-v2.rv-detail .dim-group {
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .rubric-v2.rv-detail .dim-group:last-child { margin-bottom: 0; }
+    .rubric-v2.rv-detail .dim-head {
+      padding: 11px 16px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .rubric-v2.rv-detail .dim-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .rubric-v2.rv-detail .code-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; height: 22px; padding: 0 6px;
+      border-radius: 6px; font-size: 11.5px; font-weight: 700;
+      background: var(--canvas); color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .rubric-v2.rv-detail .code-badge.dim {
+      background: var(--primary-soft); color: var(--primary-2); border-color: #d6e2ff;
+    }
+    .rubric-v2.rv-detail .dim-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .rubric-v2.rv-detail .dim-score {
+      font-size: 12.5px; color: var(--muted);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .rubric-v2.rv-detail .dim-score strong { font-size: 13.5px; color: var(--ink); font-weight: 700; }
+    .rubric-v2.rv-detail .dim-score-input {
+      width: 54px; height: 28px; text-align: center;
+      border-radius: 6px; border: 1px solid #d1d5db; background: #fff;
+      font-size: 13px; font-weight: 600; outline: none;
+    }
+    .rubric-v2.rv-detail .dim-score-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+
+    .rubric-v2.rv-detail .ind-item { border-bottom: 1px solid var(--line-2); }
+    .rubric-v2.rv-detail .ind-item:last-child { border-bottom: none; }
+    .rubric-v2.rv-detail .ind-row {
+      width: 100%; border: none; background: transparent;
+      padding: 11px 16px; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      transition: background 130ms;
+    }
+    .rubric-v2.rv-detail .ind-row:hover { background: var(--surface-hover); }
+    .rubric-v2.rv-detail .ind-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .rubric-v2.rv-detail .ind-chevron {
+      color: var(--faint); display: inline-flex; transition: transform 160ms ease;
+      flex-shrink: 0;
+    }
+    .rubric-v2.rv-detail .ind-item.open .ind-chevron { transform: rotate(90deg); color: var(--primary); }
+    .rubric-v2.rv-detail .ind-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+    .rubric-v2.rv-detail .ind-right {
+      display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .rubric-v2.rv-detail .ind-score-chip {
+      font-size: 12px; color: var(--ink-2); font-weight: 600;
+      background: var(--canvas); padding: 2px 8px; border-radius: 6px;
+    }
+
+    /* Expanded Tier Table inside Indicator */
+    .rubric-v2.rv-detail .ind-detail {
+      padding: 4px 16px 16px 42px;
+      background: #fff;
+    }
+    .rubric-v2.rv-detail .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .rubric-v2.rv-detail .tier-box {
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      padding: 10px 11px;
+      background: var(--surface-subtle);
+    }
+    .rubric-v2.rv-detail .tier-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .rubric-v2.rv-detail .tier-tag {
+      font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+    }
+    .rubric-v2.rv-detail .tier-a { background: var(--ok-soft); color: var(--ok); }
+    .rubric-v2.rv-detail .tier-b { background: var(--primary-soft); color: var(--primary-2); }
+    .rubric-v2.rv-detail .tier-c { background: var(--warn-soft); color: var(--warn); }
+    .rubric-v2.rv-detail .tier-d { background: var(--danger-soft); color: var(--danger); }
+    .rubric-v2.rv-detail .tier-range { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+    .rubric-v2.rv-detail .tier-text {
+      font-size: 12px; line-height: 1.6; color: var(--muted);
+      margin: 0;
+    }
+    .rubric-v2.rv-detail .tier-edit-ta {
+      width: 100%; border: 1px solid var(--line); border-radius: 6px;
+      padding: 6px 8px; font-size: 12px; line-height: 1.55;
+      background: #fff; resize: vertical; min-height: 64px; outline: none;
+    }
+    .rubric-v2.rv-detail .tier-edit-ta:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+
+    /* ==================== Card 2: Auto-Checks ==================== */
+    .rubric-v2.rv-detail .check-list { display: flex; flex-direction: column; gap: 10px; }
+    .rubric-v2.rv-detail .check-row {
+      padding: 13px 16px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+    }
+    .rubric-v2.rv-detail .check-main { display: flex; align-items: flex-start; gap: 11px; min-width: 0; }
+    .rubric-v2.rv-detail .check-icon {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--ok-soft); color: var(--ok);
+      display: grid; place-items: center; flex-shrink: 0; margin-top: 1px;
+    }
+    .rubric-v2.rv-detail .check-title { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+    .rubric-v2.rv-detail .check-sub { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rubric-v2.rv-detail .check-target-chip {
+      font-size: 11px; font-weight: 600; color: var(--ink-2);
+      background: #fff; border: 1px solid var(--line);
+      padding: 0 6px; border-radius: 4px;
+    }
+
+    /* Toggle Switch (ONLY shown in 待确认 editable mode) */
+    .rubric-v2.rv-detail .toggle {
+      width: 36px; height: 20px; border-radius: 999px; border: none;
+      background: var(--primary); position: relative; cursor: pointer;
+      flex-shrink: 0; margin-top: 2px; transition: background 150ms;
+    }
+    .rubric-v2.rv-detail .toggle::after {
+      content: ""; position: absolute; top: 2px; left: 18px;
+      width: 16px; height: 16px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: left 150ms;
+    }
+    .rubric-v2.rv-detail .toggle.off { background: #cbd5e1; }
+    .rubric-v2.rv-detail .toggle.off::after { left: 2px; }
+
+    .rubric-v2.rv-detail .addable-box {
+      margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+    }
+    .rubric-v2.rv-detail .addable-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+    .rubric-v2.rv-detail .addable-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 0; border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-detail .addable-row:last-child { border-bottom: none; }
+
+    /* ==================== Card 3: Non-Auto-Check Requirements (100% Preserving Individual Reason Subtitles!) ==================== */
+    .rubric-v2.rv-detail .req-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .rubric-v2.rv-detail .req-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 11px 4px;
+      border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-detail .req-row:first-child { padding-top: 2px; }
+    .rubric-v2.rv-detail .req-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .rubric-v2.rv-detail .req-badge {
+      min-width: 34px; height: 22px; border-radius: 6px;
+      background: var(--canvas); border: 1px solid var(--line);
+      color: var(--ink-2); font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .rubric-v2.rv-detail .req-content { min-width: 0; flex: 1; }
+    .rubric-v2.rv-detail .req-title { font-size: 13.5px; font-weight: 500; color: var(--ink); line-height: 1.45; }
+    .rubric-v2.rv-detail .req-reason { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+
+    /* ==================== Right Sticky Reference Panel (Top-Aligned, No Word-Split, Clean!) ==================== */
+    .rubric-v2.rv-detail .ref-card {
+      position: sticky;
+      top: calc(var(--topbar-h) + 20px);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - var(--topbar-h) - 36px);
+      overflow: hidden;
+    }
+    .rubric-v2.rv-detail .ref-head {
+      padding: 12px 18px 0;
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-shrink: 0;
+    }
+    .rubric-v2.rv-detail .ref-tabs { display: flex; gap: 18px; }
+    .rubric-v2.rv-detail .ref-tab {
+      border: none; background: transparent;
+      padding: 4px 2px 11px; font-size: 13px; font-weight: 500;
+      color: var(--muted); cursor: pointer; position: relative;
+      transition: color 130ms;
+    }
+    .rubric-v2.rv-detail .ref-tab:hover { color: var(--ink); }
+    .rubric-v2.rv-detail .ref-tab.active { color: var(--primary-2); font-weight: 600; }
+    .rubric-v2.rv-detail .ref-tab.active::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 2px; background: var(--primary); border-radius: 2px 2px 0 0;
+    }
+    .rubric-v2.rv-detail .ref-expand-btn {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 12px; padding: 4px 7px; border-radius: 6px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      margin-bottom: 7px;
+    }
+    .rubric-v2.rv-detail .ref-expand-btn:hover { background: var(--canvas); color: var(--ink); }
+
+    .rubric-v2.rv-detail .ref-body {
+      padding: 18px 20px 22px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--doc-ink);
+    }
+    .rubric-v2.rv-detail .ref-doc-title {
+      margin: 0 0 12px;
+      font-size: 15.5px; font-weight: 700; color: var(--ink); line-height: 1.4;
+    }
+    /* Crisp no-wrap metadata chips — fixes the "总\n分: 100" split! */
+    .rubric-v2.rv-detail .ref-meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line-2);
+    }
+    .rubric-v2.rv-detail .ref-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; color: var(--muted);
+      background: var(--surface-subtle); border: 1px solid var(--line-2);
+      padding: 2px 8px; border-radius: 6px;
+      white-space: nowrap;
+    }
+    .rubric-v2.rv-detail .ref-chip strong { color: var(--ink); font-weight: 600; }
+
+    .rubric-v2.rv-detail .ref-subhead {
+      margin: 0 0 10px;
+      font-size: 13.5px; font-weight: 700; color: var(--ink);
+    }
+    .rubric-v2.rv-detail .ref-table {
+      width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.6;
+    }
+    .rubric-v2.rv-detail .ref-table th {
+      background: var(--surface-subtle);
+      border: 1px solid #e8eaee;
+      padding: 7px 8px;
+      font-weight: 600; color: var(--ink-2); text-align: left;
+      white-space: nowrap;
+    }
+    .rubric-v2.rv-detail .ref-table td {
+      border: 1px solid #e8eaee;
+      padding: 7px 8px;
+      vertical-align: top;
+    }
+    .rubric-v2.rv-detail .ref-table td.score-col {
+      text-align: center; font-weight: 600; white-space: nowrap; width: 46px;
+    }
+    .rubric-v2.rv-detail .ref-table td.dim-col { width: 92px; font-weight: 500; color: var(--ink); }
+
+    .rubric-v2.rv-detail .pdf-placeholder {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--canvas);
+      padding: 28px 18px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .rubric-v2.rv-detail .pdf-sheet {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 20px 18px;
+      text-align: left;
+      box-shadow: var(--shadow-1);
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--doc-ink);
+    }
+
+    /* Toast */
+    .rubric-v2.rv-detail .toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #14171c; color: #fff; padding: 10px 18px;
+      border-radius: 10px; font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      opacity: 0; pointer-events: none; transition: all 180ms; z-index: 80;
+    }
+    .rubric-v2.rv-detail .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1100px) {
+      .rubric-v2.rv-detail .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+      .rubric-v2.rv-detail .ref-card { position: static; max-height: none; }
+      .rubric-v2.rv-detail .meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .rubric-v2.rv-detail .tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+/* Shared additions for the React integration. */
+.rubric-v2 .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rubric-v2 .ref-body .doc {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--doc-ink);
+}
+
+.rubric-v2 .ref-body .doc h1 {
+  font-size: 15.5px;
+  margin: 0 0 12px;
+}
+
+.rubric-v2 .ref-body .doc h2 {
+  font-size: 14px;
+  margin: 18px 0 8px;
+  padding-bottom: 5px;
+}
+
+.rubric-v2 .ref-body .doc h3 {
+  font-size: 13px;
+  margin: 14px 0 6px;
+}
+
+.rubric-v2 .ref-body .doc p {
+  margin: 6px 0;
+}
+
+.rubric-v2 .ref-body .doc table {
+  font-size: 11.5px;
+}
+
+.rubric-v2 .ref-body .doc th,
+.rubric-v2 .ref-body .doc td {
+  padding: 6px 8px;
+}
+
+.rubric-v2 .ref-empty,
+.rubric-v2 .ref-pdf-note,
+.rubric-v2 .check-empty {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.rubric-v2 .ref-pdf-actions {
+  margin-top: 10px;
+}
+
+.rubric-v2 .rubric-pdf-frame {
+  width: 100%;
+  height: 520px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7f8fa;
+}
+  

@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Segmented, Table } from 'antd';
+import { Alert, App as AntApp, Button, Segmented, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  DownloadOutlined,
+  FileExcelOutlined,
   InboxOutlined,
   PlusOutlined,
   ReloadOutlined,
   RightOutlined,
 } from '@ant-design/icons';
 import type { Batch } from '../types';
-import { api } from '../api';
+import { api, fileUrl, getSource } from '../api';
 import { fmtRelative, fmtTime, pct } from '../lib/format';
 import { batchStatusMeta } from '../lib/status';
 import { PageHeader } from '../components/PageHeader';
@@ -27,7 +29,13 @@ function matches(batch: Batch, filter: Filter): boolean {
   return batch.status === 'finished';
 }
 
+function needsIdentify(batch: Batch): boolean {
+  return ['identified', 'uploaded', 'created'].includes(batch.status);
+}
+
 export function BatchListPage() {
+  const navigate = useNavigate();
+  const { message } = AntApp.useApp();
   const [filter, setFilter] = useState<Filter>('all');
   // 有批次在批改时 3 秒刷一次；没有就 30 秒兜一次（后台可能被别人启动）。
   // 另外显式打开「切回窗口就刷」——全局是关掉的，列表页正好最需要它。
@@ -53,6 +61,30 @@ export function BatchListPage() {
 
   const rows = batches.filter((b) => matches(b, filter));
 
+  const openBatch = (b: Batch) => {
+    navigate(needsIdentify(b) ? `/batches/${b.id}/identify` : `/batches/${b.id}`);
+  };
+
+  const exportBatchXlsx = (b: Batch) => {
+    if (getSource() === 'mock') {
+      message.info('演示模式：正式环境会导出本批汇总表');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = fileUrl(`/batches/${b.id}/export.xlsx`);
+    a.click();
+  };
+
+  const exportBatchZip = (b: Batch) => {
+    if (getSource() === 'mock') {
+      message.info('演示模式：正式环境会把本批全部 PDF 打包');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = fileUrl(`/batches/${b.id}/export.zip`);
+    a.click();
+  };
+
   const columns: ColumnsType<Batch> = [
     {
       title: '批次',
@@ -60,9 +92,7 @@ export function BatchListPage() {
       width: 300,
       render: (_, b) => (
         <div>
-          <Link to={`/batches/${b.id}`} style={{ fontWeight: 600, color: '#14171c' }}>
-            {b.name}
-          </Link>
+          <div className="row-main-title">{b.name}</div>
           <div className="cell-sub">
             <span className="mono">{b.id}</span>
             {b.track ? ` · ${b.track}` : ''}
@@ -130,20 +160,51 @@ export function BatchListPage() {
     {
       title: '',
       key: 'action',
-      width: 120,
+      width: 210,
       align: 'right',
       render: (_, b) => {
-        const needConfirm = ['identified', 'uploaded', 'created'].includes(b.status);
-        return needConfirm ? (
-          <Link to={`/batches/${b.id}/identify`}>
-            <Button size="small" type="primary" ghost>
-              去确认 <RightOutlined style={{ fontSize: 10 }} />
-            </Button>
-          </Link>
-        ) : (
-          <Link to={`/batches/${b.id}`}>
-            <Button size="small">查看</Button>
-          </Link>
+        const confirm = needsIdentify(b);
+        const finished = b.status === 'finished';
+        return (
+          <div className="row-end-cell">
+            {finished && (
+              <div className="row-hover-actions">
+                <button
+                  type="button"
+                  className="row-quick-btn"
+                  title="直接导出汇总表"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    exportBatchXlsx(b);
+                  }}
+                >
+                  <FileExcelOutlined />
+                  汇总表
+                </button>
+                <button
+                  type="button"
+                  className="row-quick-btn"
+                  title="直接打包下载全部报告"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    exportBatchZip(b);
+                  }}
+                >
+                  <DownloadOutlined />
+                  PDF包
+                </button>
+              </div>
+            )}
+            {confirm ? (
+              <span className="row-action-cta">
+                去核对 <RightOutlined style={{ fontSize: 10 }} />
+              </span>
+            ) : (
+              <span className="row-chevron">
+                <RightOutlined />
+              </span>
+            )}
+          </div>
         );
       },
     },
@@ -152,7 +213,7 @@ export function BatchListPage() {
   return (
     <>
       <PageHeader
-        eyebrow="工作台"
+        breadcrumb={[{ label: '工作台' }]}
         title="批次"
         sub="每一批材料从上传、确认到出分，都在这张表里。"
         actions={
@@ -234,7 +295,19 @@ export function BatchListPage() {
           dataSource={rows}
           loading={q.isLoading}
           pagination={false}
-          scroll={{ x: 980 }}
+          scroll={{ x: 1060 }}
+          onRow={(b) => ({
+            tabIndex: 0,
+            className: 'clickable-row',
+            onClick: () => openBatch(b),
+            onKeyDown: (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openBatch(b);
+              }
+            },
+          })}
           locale={{
             emptyText: q.isLoading ? (
               <div style={{ padding: 40 }} />

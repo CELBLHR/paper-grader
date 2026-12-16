@@ -91,6 +91,19 @@ const SCHOOLS = [
   '青岛理工大学',
 ];
 
+const WORK_TITLES = [
+  '基于逆向工程的可换向锁紧机构创新设计',
+  '面向复杂曲面的点云重建与拓扑轻量化设计',
+  '仿生柔顺机构的逆向建模与性能优化',
+  '新能源汽车电机端盖逆向建模与散热优化',
+  '薄壁叶轮高精度扫描与流道气动优化设计',
+  '基于增材制造的轻量化支架结构与仿真验证',
+  '定制化植入物点云配准与晶格力学分析',
+  '多视角结构光在航空叶片重构中的应用',
+  '退役机械零部件再制造与创新设计',
+  '基于参数化建模的机器人关节减速器优化',
+];
+
 function rng(seed: number): () => number {
   // mulberry32 + 先做一次散列，避免相邻种子产生近似序列（否则分数会整齐递增）
   let a = seed >>> 0;
@@ -137,6 +150,7 @@ export function makeTeam(spec: TeamSpec, seed: number): Team {
   return {
     code: spec.code,
     school: spec.school,
+    title: scored ? WORK_TITLES[Math.abs(seed) % WORK_TITLES.length] : null,
     status: spec.status,
     total,
     verify: scored ? 'pass' : spec.status === 'failed' ? 'fail' : null,
@@ -145,6 +159,9 @@ export function makeTeam(spec: TeamSpec, seed: number): Team {
     steps: scored ? 14 + Math.floor(r() * 52) : null,
     usd: scored ? Number((tokens * 2.03e-7).toFixed(4)) : null,
     secs: scored ? Math.round(35 + r() * 95) : null,
+    scored_at: scored
+      ? new Date(Date.UTC(2026, 11, 7, 2, 0, 0) + (seed % 420) * 60_000).toISOString()
+      : null,
     error: spec.error ?? null,
   };
 }
@@ -640,11 +657,24 @@ export function makeMockReportBody(total: number): TeamReportBody {
   };
 }
 
-export function makeMockAi(total: number): TeamReportAi {
+export function makeMockAi(total: number, title?: string | null): TeamReportAi {
   const body = makeMockReportBody(total);
   return {
     total,
-    items: Object.fromEntries(body.items.map((it) => [it.code, { score: it.score, band: it.band }])),
+    title: title ?? null,
+    items: Object.fromEntries(
+      body.items.map((it) => [
+        it.code,
+        {
+          score: it.score,
+          band: it.band,
+          evidence: it.evidence,
+          deduction: it.deduction,
+          advice: it.advice,
+        },
+      ]),
+    ),
+    sections: structuredClone(body.sections),
   };
 }
 

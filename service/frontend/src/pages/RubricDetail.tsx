@@ -1,29 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Collapse,
-  Input,
-  InputNumber,
-  Skeleton,
-  Switch,
-  Tabs,
-  Tooltip,
-} from 'antd';
-import {
-  ArrowRightOutlined,
-  CheckCircleFilled,
-  CheckOutlined,
-  DeleteOutlined,
-  InfoCircleOutlined,
-  PlusOutlined,
-  SaveOutlined,
-  StopOutlined,
-  UndoOutlined,
-} from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Skeleton } from 'antd';
 import type {
   BandRange,
   RubricAvailableCheck,
@@ -41,7 +19,6 @@ import { fmtTime } from '../lib/format';
 import { RUBRIC_SOURCE, rubricStatusMeta } from '../lib/status';
 import { availableCheckDesc, availableCheckLabel, checkParamText } from '../lib/teacherCopy';
 import { PageHeader } from '../components/PageHeader';
-import { Pill } from '../components/Pill';
 import { MarkdownDoc } from '../components/MarkdownDoc';
 
 interface RubricForm {
@@ -76,16 +53,6 @@ function errText(e: unknown): string {
   if (e instanceof ApiError) return e.detail ? `${e.message}：${e.detail}` : e.message;
   if (e instanceof Error) return e.message;
   return '操作失败，请稍后重试';
-}
-
-function codeMentioned(errors: string[], code: string): boolean {
-  try {
-    return errors.some((e) =>
-      new RegExp(`(^|[^A-Za-z0-9])${code}(?![A-Za-z0-9])`).test(e),
-    );
-  } catch {
-    return errors.some((e) => e.includes(code));
-  }
 }
 
 function bodyFontExpect(c: RubricCheck) {
@@ -142,7 +109,6 @@ export function RubricDetailPage() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [lastSavedAt, setLastSavedAt] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [tab, setTab] = useState<'human' | 'pdf'>('human');
@@ -178,7 +144,6 @@ export function RubricDetailPage() {
     setUnmapped(d.unmapped_rules ?? []);
     setAvailableChecks(d.available_checks ?? []);
     setHasSourcePdf(d.has_source_pdf);
-    setLastSavedAt(d.meta.updated_at);
     if (resetForm) {
       const next = formFromDetail(d);
       formRef.current = next;
@@ -186,7 +151,8 @@ export function RubricDetailPage() {
       versionRef.current += 1;
       setDirty(false);
       setSaveError('');
-      setOpenKeys([]);
+      const firstIndicator = d.rubric.structure.indicators[0]?.code;
+      setOpenKeys(firstIndicator ? [firstIndicator] : []);
       qc.setQueryData(['rubric', rid], d);
     }
   }
@@ -197,7 +163,6 @@ export function RubricDetailPage() {
     statusRef.current = res.meta.status;
     setMeta(res.meta);
     setHumanMd(res.human_markdown);
-    setLastSavedAt(res.meta.updated_at);
     qc.setQueryData(['rubric', rid], res);
   }
 
@@ -430,7 +395,6 @@ export function RubricDetailPage() {
           setStatus(summary.status);
           statusRef.current = summary.status;
           setMeta((prev) => (prev ? { ...prev, ...summary } : summary));
-          setLastSavedAt(summary.updated_at);
           void qc.invalidateQueries({ queryKey: ['rubrics'] });
           void qc.invalidateQueries({ queryKey: ['rubric', rid] });
           message.success(archived ? '已停用' : '已恢复启用');
@@ -496,7 +460,6 @@ export function RubricDetailPage() {
     );
   }
 
-  const readOnly = status !== 'draft';
   const stMeta = rubricStatusMeta(status);
   const deleteReason =
     meta.source === 'builtin'
@@ -507,612 +470,854 @@ export function RubricDetailPage() {
   const canConfirm =
     status === 'draft' && Boolean(validation?.ok) && !dirty && !saving && !saveError;
 
+  const isDraft = status === 'draft';
+  const allCodes = form.structure.indicators.map((indicator) => indicator.code);
+  const allOpen =
+    allCodes.length > 0 && allCodes.every((code) => openKeys.includes(code));
+  const enabledCount = form.checks.filter((check) => check.enabled !== false).length;
+  const indicatorsOfGroup = (groupCode: string) =>
+    form.structure.indicators.filter((indicator) => indicator.group === groupCode);
+  const groupFullSum = form.structure.groups.reduce(
+    (sum, group) => sum + (Number(group.full) || 0),
+    0,
+  );
+  const totalMismatch = groupFullSum !== Number(form.total);
+  const validationErrors = validation?.errors ?? [];
+  const errorSummary = validationErrors.length
+    ? validationErrors.join('；')
+    : '还有项目需要修正';
+  const quietErrorText = saveError
+    ? `保存失败：${saveError}`
+    : validation && !validation.ok
+      ? `核对未通过：${errorSummary}。修正后即可启用。`
+      : '';
+  const checkNames = form.checks
+    .filter((check) => check.enabled !== false)
+    .map((check) => {
+      const name = availableCheckLabel(check.type, check.type);
+      const feeds = check.feeds?.length ? ` (${check.feeds.join('、')})` : '';
+      return `${name}${feeds}`;
+    })
+    .join(' · ');
+  const checking = dirty || saving;
+  const statusPillClass =
+    status === 'draft'
+      ? 'pill pill-warn'
+      : status === 'active'
+        ? 'pill pill-ok'
+        : 'pill pill-neutral';
+  const validationPillClass =
+    !validation || checking
+      ? 'pill pill-neutral'
+      : validation.ok
+        ? 'pill pill-ok'
+        : isDraft
+          ? 'pill pill-danger'
+          : 'pill pill-warn';
+  const validationPillText =
+    !validation || checking ? '正在核对' : validation.ok ? '核对无误' : '核对有误';
+  const confirmBlockedTitle = saveError
+    ? '上次保存失败'
+    : !validation?.ok
+      ? '还有内容需要修正'
+      : dirty || saving
+        ? '修改正在保存'
+        : '正在核对';
+  const sourceLabel =
+    meta.source === 'imported' ? '上传 PDF' : RUBRIC_SOURCE[meta.source];
+  const sourceTitle = [sourceLabel, meta.source_file].filter(Boolean).join(' · ');
+  const tierClass = (index: number) =>
+    ['tier-a', 'tier-b', 'tier-c', 'tier-d'][index] ?? '';
+
+  function toggleAllDimensions() {
+    setOpenKeys(allOpen ? [] : allCodes);
+  }
+
+  function openReferenceFull() {
+    if (tab === 'pdf') {
+      if (!hasSourcePdf || isMock) {
+        message.info('当前没有可打开的原始 PDF');
+        return;
+      }
+      window.open(fileUrl(`/rubrics/${rid}/source.pdf`), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (!humanMd) {
+      message.info('暂无校对稿');
+      return;
+    }
+    modal.info({
+      title: '校对稿',
+      width: 880,
+      okText: '关闭',
+      content: (
+        <div style={{ maxHeight: '70vh', overflow: 'auto' }}>
+          <MarkdownDoc markdown={humanMd} />
+        </div>
+      ),
+    });
+  }
+
   const deleteButton = (
-    <Tooltip title={deleteReason}>
-      <span>
-        <Button
-          type="text"
-          danger
-          icon={<DeleteOutlined />}
-          disabled={Boolean(deleteReason)}
-          onClick={handleDelete}
-        >
-          删除
-        </Button>
-      </span>
-    </Tooltip>
+    <span title={deleteReason || undefined}>
+      <button
+        type="button"
+        className={isDraft ? 'btn btn-danger-ghost' : 'btn btn-danger-outline'}
+        disabled={Boolean(deleteReason) || confirming}
+        onClick={handleDelete}
+      >
+        删除
+      </button>
+    </span>
   );
-
-  const headerActions = (
-    <>
-      {status === 'draft' && (
-        <>
-          {deleteButton}
-          <Button
-            icon={<SaveOutlined />}
-            loading={saving}
-            disabled={!dirty || saving}
-            onClick={() => void saveNow()}
-          >
-            保存
-          </Button>
-        </>
-      )}
-      {status === 'active' && (
-        <>
-          {deleteButton}
-          <Button icon={<StopOutlined />} onClick={() => setArchived(true)}>
-            停用
-          </Button>
-          <Link to={`/batches/new?rubric=${encodeURIComponent(rid)}`}>
-            <Button type="primary" icon={<ArrowRightOutlined />}>
-              去新建批次
-            </Button>
-          </Link>
-        </>
-      )}
-      {status === 'archived' && (
-        <>
-          {deleteButton}
-          <Button type="primary" icon={<UndoOutlined />} onClick={() => setArchived(false)}>
-            恢复启用
-          </Button>
-        </>
-      )}
-    </>
-  );
-
-  const enabledCount = form.checks.filter((c) => c.enabled !== false).length;
-  const allCodes = form.structure.indicators.map((i) => i.code);
-
-  const toggleAll = () => {
-    setOpenKeys((keys) => (keys.length >= allCodes.length ? [] : allCodes));
-  };
 
   return (
-    <>
-      <PageHeader
-        back={{ to: '/rubrics', label: '返回评分细则' }}
-        eyebrow="评分细则"
-        title={
-          <>
-            {form.name || meta.name}
-            <Pill tone={stMeta.tone}>{stMeta.label}</Pill>
-          </>
-        }
-        sub={
-          <>
-            <span>来源：{RUBRIC_SOURCE[meta.source]}</span>
-            <span className="sep">·</span>
-            <span>总分 {form.total}</span>
-            <span className="sep">·</span>
-            <span>{form.structure.groups.length} 个一级指标</span>
-            <span className="sep">·</span>
-            <span>{form.structure.indicators.length} 个二级指标</span>
-            <span className="sep">·</span>
-            <span title={fmtTime(meta.updated_at)}>更新于 {fmtTime(meta.updated_at)}</span>
-            {meta.source === 'imported' && meta.source_file && (
+    <div className={`rubric-v2 ${isDraft ? 'rv-draft' : 'rv-detail'}`}>
+      <div className="page-head">
+        <div>
+          <div className="crumb">
+            <Link to="/rubrics">评分细则</Link>
+            <span className="sep">/</span>
+            <span className="curr">{form.name || meta.name}</span>
+          </div>
+          <div className="title-row">
+            <h1 className="page-title">{form.name || meta.name}</h1>
+            <span className={statusPillClass}>
+              <span className="pill-dot" />
+              {stMeta.label}
+            </span>
+            <span className={validationPillClass}>
+              <span className="pill-dot" />
+              {validationPillText}
+            </span>
+          </div>
+          <div className="page-sub">
+            <span title={sourceTitle}>来源：{sourceLabel}</span>
+            {isDraft ? (
               <>
-                <span className="sep">·</span>
-                <span>文件 {meta.source_file}</span>
+                <span className="sub-sep">·</span>
+                <span>
+                  总分 <span className="mono">{form.total}</span>
+                </span>
+                <span className="sub-sep">·</span>
+                <span>
+                  {form.structure.groups.length} 个一级指标 ·{' '}
+                  {form.structure.indicators.length} 个二级指标
+                </span>
+                <span className="sub-sep">·</span>
+                <span>核对无误后点击「确认并启用」即可用于新建批次</span>
               </>
-            )}
-          </>
-        }
-        actions={headerActions}
-      />
-
-      {status === 'draft' && (
-        <div className="reconcile warn">
-          <InfoCircleOutlined className="ri" />
-          <div>
-            <b>待确认</b>：可以修改基本信息、分值、各档分数范围和评分标准原文，也可以打开或关闭自动核对项；
-            修改后系统会自动检查。
-            <div style={{ fontSize: 12, marginTop: 2, opacity: 0.85 }}>
-              所有项目通过后才能启用；启用前不会出现在新建批次的评分细则选项中。
-            </div>
-          </div>
-        </div>
-      )}
-      {status === 'active' && (
-        <div className="reconcile ok">
-          <CheckCircleFilled className="ri" />
-          <div>
-            <b>已启用</b>：内容不能再修改，新建批次时可以选择这份评分细则。
-            <div style={{ fontSize: 12, marginTop: 2, opacity: 0.85 }}>
-              如需调整评分标准，请重新上传一份新的评分细则；旧的可以停用，已批阅的历史批次不受影响。
-            </div>
-          </div>
-        </div>
-      )}
-      {status === 'archived' && (
-        <div className="reconcile warn">
-          <StopOutlined className="ri" />
-          <div>
-            <b>已停用</b>：新建批次时不能再选择它；已批阅的历史批次仍可查看，随时可以恢复启用。
-          </div>
-        </div>
-      )}
-
-      <div className="rubric-layout">
-        <div className="rubric-main">
-          {/* 基本信息 */}
-          <div className="card card-pad">
-            <div className="card-title" style={{ marginBottom: 14 }}>
-              基本信息
-              <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                可以修改名称、赛事、赛道、届次和总分；编号与来源由系统自动记录
-              </span>
-            </div>
-            <div className="form-grid-2">
-              <div className="field">
-                <div className="form-label">细则名称</div>
-                <Input
-                  value={form.name}
-                  maxLength={80}
-                  disabled={readOnly}
-                  onChange={(e) => updateMetaField('name', e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <div className="form-label">赛事</div>
-                <Input
-                  value={form.event}
-                  maxLength={80}
-                  disabled={readOnly}
-                  onChange={(e) => updateMetaField('event', e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <div className="form-label">赛道 / 赛区</div>
-                <Input
-                  value={form.track}
-                  maxLength={60}
-                  disabled={readOnly}
-                  onChange={(e) => updateMetaField('track', e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <div className="form-label">届次</div>
-                <Input
-                  value={form.edition}
-                  maxLength={20}
-                  disabled={readOnly}
-                  onChange={(e) => updateMetaField('edition', e.target.value)}
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <div className="form-label">总分</div>
-                <InputNumber
-                  value={form.total}
-                  min={1}
-                  max={10000}
-                  disabled={readOnly}
-                  style={{ width: '100%' }}
-                  onChange={(v) => updateTotal(numOrZero(v))}
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <div className="form-label">其他信息</div>
-                <div className="form-hint" style={{ marginTop: 8 }}>
-                  来源：{RUBRIC_SOURCE[meta.source]} ·{' '}
+            ) : (
+              <>
+                <span className="sub-sep">·</span>
+                <span>
                   {meta.used_batches > 0
                     ? `已有 ${meta.used_batches} 个批次使用`
                     : '尚未用于批次'}
-                </div>
-              </div>
+                </span>
+                <span className="sub-sep">·</span>
+                <span title={fmtTime(meta.updated_at)}>更新于 {fmtTime(meta.updated_at)}</span>
+                <span className="sub-sep">·</span>
+                <span>
+                  {status === 'active'
+                    ? '已启用内容锁定，如需调整请上传新版本，历史批阅不受影响'
+                    : '已停用内容锁定，恢复启用前不会用于新建批次；历史批阅不受影响'}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="head-actions">
+          {isDraft ? (
+            <>
+              {deleteButton}
+              <button
+                type="button"
+                className="btn"
+                disabled={!dirty || saving || confirming}
+                title={!dirty ? '当前没有需要保存的修改' : undefined}
+                onClick={() => void saveNow()}
+              >
+                {saving ? '保存中…' : '保存草稿'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!canConfirm || confirming}
+                title={!canConfirm ? confirmBlockedTitle : undefined}
+                onClick={() => void handleConfirm()}
+              >
+                {confirming ? '启用中…' : '确认并启用'}
+              </button>
+            </>
+          ) : status === 'active' ? (
+            <>
+              {!deleteReason && deleteButton}
+              <button type="button" className="btn" onClick={() => setArchived(true)}>
+                停用
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() =>
+                  navigate(`/batches/new?rubric=${encodeURIComponent(rid)}`)
+                }
+              >
+                → 去新建批次
+              </button>
+            </>
+          ) : (
+            <>
+              {!deleteReason && deleteButton}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setArchived(false)}
+              >
+                恢复启用
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {isDraft && quietErrorText && (
+        <div className="quiet-error-bar" role="alert">
+          <span>{quietErrorText}</span>
+        </div>
+      )}
+
+      {!isDraft && (
+        <section className="meta-strip">
+          <div className="meta-cell accent">
+            <div className="meta-label">总分与结构</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+              <span className="meta-big mono">{form.total}</span>
+              <span className="meta-sub">
+                {form.structure.groups.length} 一级 · {form.structure.indicators.length} 二级
+              </span>
             </div>
           </div>
-
-          {/* 指标与档位 */}
-          <div className="card card-pad section-gap">
-            <div className="card-title" style={{ marginBottom: 14 }}>
-              指标与档位
-              <span className="count">
-                {form.structure.groups.length} 一级 / {form.structure.indicators.length} 二级
-              </span>
-              <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                可调整每个指标的分值、各档分数范围和评分标准原文；指标项本身不能增删
-              </span>
-              <Button size="small" style={{ marginLeft: 'auto' }} onClick={toggleAll}>
-                {openKeys.length >= allCodes.length ? '收起全部' : '展开全部'}
-              </Button>
+          <div className="meta-cell">
+            <div className="meta-label">适用赛事</div>
+            <div className="meta-val" title={form.event}>
+              {form.event || '—'}
             </div>
+            <div className="meta-sub mono">ID: {meta.id}</div>
+          </div>
+          <div className="meta-cell">
+            <div className="meta-label">赛道 / 届次</div>
+            <div className="meta-val">
+              {[form.track, form.edition].filter(Boolean).join(' · ') || '—'}
+            </div>
+            <div className="meta-sub">判分框架：{meta.policy_id || '—'}</div>
+          </div>
+          <div className="meta-cell">
+            <div className="meta-label">自动核对</div>
+            <div className="meta-val" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: 'var(--ok)' }}>已开启 {enabledCount} 项</span>
+            </div>
+            <div className="meta-sub">{checkNames || '—'}</div>
+          </div>
+        </section>
+      )}
 
-            {form.structure.groups.map((g) => {
-              const sum = g.members.reduce((acc, code) => {
-                const ind = form.structure.indicators.find((i) => i.code === code);
-                return acc + (ind?.full ?? 0);
-              }, 0);
-              const groupErr = validation ? codeMentioned(validation.errors, g.code) : false;
-              const items = g.members.flatMap((code) => {
-                const ind = form.structure.indicators.find((i) => i.code === code);
-                if (!ind) return [];
-                const indErr = validation ? codeMentioned(validation.errors, ind.code) : false;
-                return [
-                  {
-                    key: ind.code,
-                    label: (
-                      <div className="ind-head">
-                        <span className="code-chip">{ind.code}</span>
-                        <span className="ind-head-name">{ind.name}</span>
-                        <span className="ind-head-meta">满分 {ind.full}</span>
-                        {indErr && <Pill tone="bad">有错误</Pill>}
-                      </div>
-                    ),
-                    children: (
-                      <div className="ind-body">
-                        <div className="ind-full-row">
-                          <span className="ind-field-label">该指标满分</span>
-                          <InputNumber
-                            size="small"
-                            min={0}
-                            value={ind.full}
-                            disabled={readOnly}
-                            style={{ width: 96 }}
-                            onChange={(v) => updateIndicatorFull(ind.code, numOrZero(v))}
-                          />
-                          <span className="form-hint" style={{ marginTop: 0 }}>
-                            调整后系统会自动检查分值是否对得上。
-                          </span>
-                        </div>
-                        {form.structure.bands.map((band) => {
-                          const range = ind.bands?.[band] ?? [0, 0];
-                          return (
-                            <div className="band-grid" key={band}>
-                              <div className="band-name">{band}</div>
-                              <div className="band-range">
-                                <InputNumber
-                                  size="small"
-                                  min={0}
-                                  value={range[0]}
-                                  disabled={readOnly}
-                                  style={{ width: 74 }}
-                                  onChange={(v) => updateBand(ind.code, band, 0, numOrZero(v))}
-                                />
-                                <span>–</span>
-                                <InputNumber
-                                  size="small"
-                                  min={0}
-                                  value={range[1]}
-                                  disabled={readOnly}
-                                  style={{ width: 74 }}
-                                  onChange={(v) => updateBand(ind.code, band, 1, numOrZero(v))}
-                                />
-                              </div>
-                              <Input.TextArea
-                                value={form.criteria?.[ind.code]?.[band] ?? ''}
-                                disabled={readOnly}
-                                autoSize={{ minRows: 2, maxRows: 6 }}
-                                onChange={(e) => updateCriterion(ind.code, band, e.target.value)}
-                                placeholder="这一档的评分标准"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ),
-                  },
-                ];
-              });
-
-              return (
-                <div className="group-card" key={g.code}>
-                  <div className="group-head">
-                    <span className="code-chip">{g.code}</span>
-                    <span className="group-name">{g.name}</span>
-                    {groupErr && <Pill tone="bad">有错误</Pill>}
-                    <div
-                      className={`group-sum ${sum !== g.full ? 'bad' : ''}`}
-                      style={{ marginLeft: 'auto' }}
-                    >
-                      <span>分项合计 {sum} / 满分</span>
-                      <InputNumber
-                        size="small"
-                        min={0}
-                        value={g.full}
-                        disabled={readOnly}
-                        style={{ width: 76 }}
-                        onChange={(v) => updateGroupFull(g.code, numOrZero(v))}
-                      />
-                    </div>
-                  </div>
-                  <Collapse
-                    ghost
-                    className="ind-collapse"
-                    items={items}
-                    activeKey={openKeys.filter((k) => g.members.includes(k))}
-                    onChange={(keys) => {
-                      const arr = Array.isArray(keys) ? keys : [keys];
-                      setOpenKeys((prev) => [
-                        ...prev.filter((k) => !g.members.includes(k)),
-                        ...arr.map(String),
-                      ]);
-                    }}
+      <div className="workspace-grid">
+        <div className="left-stack">
+          {isDraft && (
+            <section className="card sec-card">
+              <div className="sec-head">
+                <div className="sec-head-left">
+                  <h2 className="sec-title">基本信息</h2>
+                  <span className="sec-desc">
+                    可修改名称、赛事、赛道、届次和总分；编号与来源由系统自动记录
+                  </span>
+                </div>
+              </div>
+              <div className="edit-grid">
+                <div className="field">
+                  <label htmlFor="rubric-name">细则名称</label>
+                  <input
+                    id="rubric-name"
+                    type="text"
+                    value={form.name}
+                    maxLength={80}
+                    onChange={(event) => updateMetaField('name', event.target.value)}
                   />
                 </div>
-              );
-            })}
-          </div>
+                <div className="field">
+                  <label htmlFor="rubric-event">赛事</label>
+                  <input
+                    id="rubric-event"
+                    type="text"
+                    value={form.event}
+                    maxLength={80}
+                    onChange={(event) => updateMetaField('event', event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rubric-track">赛道 / 赛区</label>
+                  <input
+                    id="rubric-track"
+                    type="text"
+                    value={form.track}
+                    maxLength={60}
+                    onChange={(event) => updateMetaField('track', event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rubric-edition">届次</label>
+                  <input
+                    id="rubric-edition"
+                    type="text"
+                    className="mono"
+                    value={form.edition}
+                    maxLength={20}
+                    onChange={(event) => updateMetaField('edition', event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="rubric-total">总分</label>
+                  <input
+                    id="rubric-total"
+                    type="number"
+                    min={1}
+                    max={10000}
+                    className={`mono${totalMismatch ? ' input-err' : ''}`}
+                    value={form.total}
+                    onChange={(event) =>
+                      updateTotal(numOrZero(Number(event.target.value)))
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>编号与来源</label>
+                  <div className="field-static">
+                    <span className="mono">{meta.id}</span>
+                    <span style={{ color: '#d1d5db' }}>·</span>
+                    <span title={meta.source_file || undefined}>{sourceLabel}</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
-          {/* 检查项 */}
-          <div className="card card-pad section-gap">
-            <div className="card-title" style={{ marginBottom: 14 }}>
-              自动核对
-              <span className="count">
-                已开启 {enabledCount} / 共 {form.checks.length} 项
-              </span>
-              <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                关闭后原来的设置会保留，随时可以重新打开；关闭的项目不再参与自动核对
-              </span>
+          <section className="card sec-card">
+            <div className="sec-head">
+              <div className="sec-head-left">
+                <h2 className="sec-title">指标与档位</h2>
+                <span className="sec-count mono">
+                  {form.structure.groups.length} 个一级 /{' '}
+                  {form.structure.indicators.length} 个二级
+                </span>
+                <span className="sec-desc">
+                  {isDraft
+                    ? '可调整每个指标的分值、各档分数范围和评分标准原文；指标项本身不能增删'
+                    : '点击任意指标展开查看各档分值范围与评分标准原文'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={toggleAllDimensions}
+              >
+                {allOpen ? '收起全部' : '展开全部'}
+              </button>
             </div>
 
-            {form.checks.length === 0 && (
-              <div className="form-hint" style={{ marginTop: 0 }}>
-                还没有自动核对项，可以从下方添加。
-              </div>
-            )}
-
-            <div className="check-inv">
-              {form.checks.map((c, index) => {
-                const on = c.enabled !== false;
+            <div>
+              {form.structure.groups.map((group) => {
+                const indicators = indicatorsOfGroup(group.code);
+                const subSum = indicators.reduce(
+                  (sum, indicator) => sum + (Number(indicator.full) || 0),
+                  0,
+                );
+                const mismatch = isDraft && subSum !== Number(group.full);
                 return (
-                  <div className={`check-row ${on ? '' : 'off'}`} key={`${c.id}-${index}`}>
-                    <Switch
-                      size="small"
-                      checked={on}
-                      disabled={readOnly}
-                      onChange={(v) => toggleCheck(index, v)}
-                    />
-                    <div className="check-main">
-                      <div className="check-title">{c.desc || c.id}</div>
-                      <div className="check-sub">
-                        {checkParamText(c)}
-                        {c.feeds?.length ? ` · 对应指标 ${c.feeds.join('、')}` : ''}
-                        {!on ? ' · 已关闭（设置保留）' : ''}
+                  <div className="dim-group" key={group.code}>
+                    <div className="dim-head">
+                      <div className="dim-title-wrap">
+                        <span
+                          className={`code-badge mono${isDraft ? '' : ' dim'}`}
+                        >
+                          {group.code}
+                        </span>
+                        <span className="dim-name">{group.name}</span>
                       </div>
+                      {isDraft ? (
+                        <div className="dim-score-ctrl mono">
+                          <span className={mismatch ? 'score-mismatch-text' : ''}>
+                            分项合计 {subSum}
+                          </span>
+                          <span>/ 满分</span>
+                          <input
+                            className={`num-input mono${mismatch ? ' err' : ''}`}
+                            type="number"
+                            min={1}
+                            value={group.full}
+                            aria-label={`${group.code} ${group.name} 满分`}
+                            onChange={(event) =>
+                              updateGroupFull(
+                                group.code,
+                                Math.max(1, numOrZero(Number(event.target.value))),
+                              )
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <div className="dim-score">
+                          <span>满分</span>
+                          <strong>{group.full} 分</strong>
+                        </div>
+                      )}
                     </div>
-                    <Pill tone={on ? 'ok' : 'neutral'}>{on ? '已开启' : '已关闭'}</Pill>
+
+                    {indicators.map((indicator) => {
+                      const open = openKeys.includes(indicator.code);
+                      return (
+                        <div
+                          className={`ind-item${open ? ' open' : ''}`}
+                          key={indicator.code}
+                        >
+                          <button
+                            type="button"
+                            className="ind-row"
+                            aria-expanded={open}
+                            onClick={() =>
+                              setOpenKeys((keys) =>
+                                keys.includes(indicator.code)
+                                  ? keys.filter((key) => key !== indicator.code)
+                                  : [...keys, indicator.code],
+                              )
+                            }
+                          >
+                            <div className="ind-left">
+                              <span className="ind-chevron">
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden
+                                >
+                                  <polyline points="9 18 15 12 9 6" />
+                                </svg>
+                              </span>
+                              <span className="code-badge mono">
+                                {indicator.code}
+                              </span>
+                              <span className="ind-name">{indicator.name}</span>
+                            </div>
+                            <div className="ind-right mono">
+                              {isDraft ? (
+                                <span>满分 {indicator.full}</span>
+                              ) : (
+                                <span className="ind-score-chip mono">
+                                  满分 {indicator.full}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+
+                          {open &&
+                            (isDraft ? (
+                              <div className="ind-editor">
+                                <div className="ind-editor-top">
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        color: 'var(--ink-2)',
+                                        fontWeight: 500,
+                                      }}
+                                    >
+                                      本项满分
+                                    </span>
+                                    <input
+                                      className="num-input mono"
+                                      type="number"
+                                      min={1}
+                                      value={indicator.full}
+                                      aria-label={`${indicator.code} ${indicator.name} 满分`}
+                                      onChange={(event) =>
+                                        updateIndicatorFull(
+                                          indicator.code,
+                                          Math.max(
+                                            1,
+                                            numOrZero(Number(event.target.value)),
+                                          ),
+                                        )
+                                      }
+                                    />
+                                    <span>分</span>
+                                  </div>
+                                  <span>各档分数范围与评分标准原文</span>
+                                </div>
+                                <div className="tier-edit-grid">
+                                  {form.structure.bands.map((band, bandIndex) => {
+                                    const range = indicator.bands?.[band] ?? [0, 0];
+                                    const desc =
+                                      form.criteria?.[indicator.code]?.[band] ?? '';
+                                    return (
+                                      <div className="tier-card" key={band}>
+                                        <div className="tier-card-head">
+                                          <span
+                                            className={`tier-label ${tierClass(
+                                              bandIndex,
+                                            )}`}
+                                          >
+                                            {band}
+                                          </span>
+                                          <div className="range-inputs mono">
+                                            <input
+                                              className="num-input num-input-mini mono"
+                                              type="number"
+                                              min={0}
+                                              value={range[0]}
+                                              aria-label={`${indicator.code} ${band} 最低分`}
+                                              onChange={(event) =>
+                                                updateBand(
+                                                  indicator.code,
+                                                  band,
+                                                  0,
+                                                  Math.max(
+                                                    0,
+                                                    numOrZero(
+                                                      Number(event.target.value),
+                                                    ),
+                                                  ),
+                                                )
+                                              }
+                                            />
+                                            <span>–</span>
+                                            <input
+                                              className="num-input num-input-mini mono"
+                                              type="number"
+                                              min={0}
+                                              value={range[1]}
+                                              aria-label={`${indicator.code} ${band} 最高分`}
+                                              onChange={(event) =>
+                                                updateBand(
+                                                  indicator.code,
+                                                  band,
+                                                  1,
+                                                  Math.max(
+                                                    0,
+                                                    numOrZero(
+                                                      Number(event.target.value),
+                                                    ),
+                                                  ),
+                                                )
+                                              }
+                                            />
+                                            <span>分</span>
+                                          </div>
+                                        </div>
+                                        <textarea
+                                          className="tier-ta"
+                                          rows={2}
+                                          value={desc}
+                                          aria-label={`${indicator.code} ${band} 评分标准原文`}
+                                          onChange={(event) =>
+                                            updateCriterion(
+                                              indicator.code,
+                                              band,
+                                              event.target.value,
+                                            )
+                                          }
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="ind-detail">
+                                <div className="tier-grid">
+                                  {form.structure.bands.map((band, bandIndex) => {
+                                    const range = indicator.bands?.[band] ?? [0, 0];
+                                    const desc =
+                                      form.criteria?.[indicator.code]?.[band] ?? '';
+                                    return (
+                                      <div className="tier-box" key={band}>
+                                        <div className="tier-head">
+                                          <span
+                                            className={`tier-tag ${tierClass(
+                                              bandIndex,
+                                            )}`}
+                                          >
+                                            {band}
+                                          </span>
+                                          <span className="tier-range mono">
+                                            {range[0]}–{range[1]} 分
+                                          </span>
+                                        </div>
+                                        <p className="tier-text">{desc || '—'}</p>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
               })}
             </div>
+          </section>
 
-            {availableChecks.length > 0 && (
-              <div className="avail-checks">
-                <div className="avail-title">可添加的自动核对项</div>
-                {availableChecks.map((a) => {
-                  const present = form.checks.some((c) => sameCheck(c, a.default_item));
+          <section className="card sec-card">
+            <div className="sec-head">
+              <div className="sec-head-left">
+                <h2 className="sec-title">自动核对</h2>
+                <span className="sec-count mono">
+                  已开启 {enabledCount} / 共 {form.checks.length} 项
+                </span>
+                <span className="sec-desc">
+                  {isDraft
+                    ? '关闭后原来的设置会保留，随时可以重新打开；关闭的项目不再参与自动核对'
+                    : '判卷前由程序自动核验并写入报告概览'}
+                </span>
+              </div>
+            </div>
+
+            {form.checks.length === 0 ? (
+              <div className="check-empty">还没有自动核对项。</div>
+            ) : (
+              <div className="check-list">
+                {form.checks.map((check, index) => {
+                  const on = check.enabled !== false;
                   return (
-                    <div className="avail-row" key={`${a.type}-${a.default_item.id}`}>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="check-title">
-                          {availableCheckLabel(a.type, a.label)}
+                    <div
+                      className={`check-row${on || !isDraft ? '' : ' is-off'}`}
+                      key={`${check.id}-${index}`}
+                    >
+                      <div className="check-main">
+                        {isDraft ? (
+                          <button
+                            type="button"
+                            className={`toggle${on ? '' : ' off'}`}
+                            aria-label={on ? '关闭自动核对项' : '开启自动核对项'}
+                            aria-pressed={on}
+                            title={on ? '点击关闭' : '点击开启'}
+                            onClick={() => toggleCheck(index, !on)}
+                          />
+                        ) : (
+                          <div className="check-icon" aria-hidden>
+                            <svg
+                              width="13"
+                              height="13"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          </div>
+                        )}
+                        <div>
+                          <div className="check-title">{check.desc || check.id}</div>
+                          <div className="check-sub">
+                            <span>{checkParamText(check)}</span>
+                            {isDraft ? (
+                              check.feeds?.length ? (
+                                <span>· 对应指标 {check.feeds.join('、')}</span>
+                              ) : null
+                            ) : (
+                              check.feeds?.length ? (
+                                <span className="check-target-chip mono">
+                                  对应指标 {check.feeds.join('、')}
+                                </span>
+                              ) : null
+                            )}
+                            {!on && isDraft && <span>· 已关闭（设置保留）</span>}
+                          </div>
                         </div>
-                        <div className="check-sub">{availableCheckDesc(a.type, a.desc)}</div>
                       </div>
-                      <Button
-                        size="small"
-                        icon={present ? undefined : <PlusOutlined />}
-                        disabled={readOnly || present}
-                        onClick={() => addCheck(a)}
+                      <span
+                        className={`pill ${on ? 'pill-ok' : 'pill-neutral'}`}
                       >
-                        {present ? '已添加' : '添加'}
-                      </Button>
+                        <span className="pill-dot" />
+                        {on ? '已开启' : '已关闭'}
+                      </span>
                     </div>
                   );
                 })}
               </div>
             )}
 
-            <div className="form-hint">
-              系统目前支持自动核对：正文字数、正文字体字号。其他要求由 AI 判卷时结合评分标准判断，
-              并在下方单独列出。
-            </div>
-          </div>
-
-          {/* 未覆盖条款 */}
-          <div className="card card-pad section-gap">
-            <div className="card-title" style={{ marginBottom: 14 }}>
-              暂不能自动核对的要求
-              <span className="count">{unmapped.length}</span>
-              <span className="card-hint" style={{ marginLeft: 8, fontWeight: 400 }}>
-                这些要求不参与自动核对，由 AI 判卷时结合评分标准判断
-              </span>
-            </div>
-            {unmapped.length === 0 ? (
-              <div className="form-hint" style={{ marginTop: 0 }}>
-                没有需要单独列出的要求。
-              </div>
-            ) : (
-              <div className="unmapped-list">
-                {unmapped.map((u, i) => (
-                  <div className="unmapped-row" key={`${u.indicator}-${i}`}>
-                    <span className="code-chip">{u.indicator}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="unmapped-rule">{u.rule}</div>
-                      <div className="form-hint" style={{ marginTop: 2 }}>
-                        {u.reason}
+            {isDraft && availableChecks.length > 0 && (
+              <div className="addable-box">
+                <div className="addable-label">可添加的自动核对项</div>
+                {availableChecks.map((available) => {
+                  const present = form.checks.some((check) =>
+                    sameCheck(check, available.default_item),
+                  );
+                  return (
+                    <div className="addable-row" key={`${available.type}-${available.default_item.id}`}>
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 600,
+                            color: 'var(--ink)',
+                          }}
+                        >
+                          {availableCheckLabel(available.type, available.label)}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {availableCheckDesc(available.type, available.desc)}
+                        </div>
                       </div>
+                      {present ? (
+                        <span className="pill pill-neutral">已添加</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => addCheck(available)}
+                        >
+                          + 添加
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="card sec-card">
+            <div className="sec-head">
+              <div className="sec-head-left">
+                <h2 className="sec-title">暂不能自动核对的要求</h2>
+                <span className="sec-count mono">{unmapped.length}</span>
+                <span className="sec-desc">
+                  这些要求不参与自动核对，由 AI 判卷时结合评分标准判断
+                </span>
+              </div>
+            </div>
+
+            {unmapped.length === 0 ? (
+              <div className="check-empty">没有暂不能自动核对的要求。</div>
+            ) : (
+              <div className="req-list">
+                {unmapped.map((rule, index) => (
+                  <div className="req-row" key={`${rule.indicator}-${index}-${rule.rule}`}>
+                    <span className="req-badge mono">{rule.indicator}</span>
+                    <div className="req-content">
+                      <div className="req-title">{rule.rule}</div>
+                      <div className="req-reason">{rule.reason}</div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </section>
         </div>
 
-        {/* 右栏 */}
-        <aside className="rubric-rail">
-          <div className="card card-pad">
-            <div className={`validation-box ${validation?.ok ? 'ok' : 'bad'}`}>
-              <div className="vtitle">
-                {validation
-                  ? validation.ok
-                    ? status === 'draft'
-                      ? '核对无误，可以启用'
-                      : '核对无误'
-                    : `还需修改 ${validation.errors.length} 处`
-                  : '正在核对…'}
-              </div>
-              {validation && !validation.ok && validation.errors.length > 0 && (
-                <ul className="vlist">
-                  {validation.errors.map((e) => (
-                    <li key={e}>{e}</li>
-                  ))}
-                </ul>
+        <aside className="card ref-card">
+          <div className="ref-head">
+            <div className="ref-tabs">
+              <button
+                type="button"
+                className={`ref-tab${tab === 'human' ? ' active' : ''}`}
+                aria-pressed={tab === 'human'}
+                onClick={() => setTab('human')}
+              >
+                校对稿
+              </button>
+              <button
+                type="button"
+                className={`ref-tab${tab === 'pdf' ? ' active' : ''}`}
+                aria-pressed={tab === 'pdf'}
+                onClick={() => setTab('pdf')}
+              >
+                原 PDF
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ref-expand-btn"
+              title={tab === 'pdf' ? '在新窗口打开原 PDF' : '放大查看校对稿'}
+              onClick={openReferenceFull}
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+              放大
+            </button>
+          </div>
+
+          {tab === 'human' ? (
+            <div className="ref-body">
+              {humanMd ? (
+                <MarkdownDoc markdown={humanMd} />
+              ) : (
+                <div className="ref-empty">暂无校对稿</div>
               )}
-              {validation && validation.warnings.length > 0 && (
-                <div className="vwarn">
-                  <div className="vwarn-title">提示（不影响启用）</div>
-                  <ul className="vlist">
-                    {validation.warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
+            </div>
+          ) : (
+            <div className="ref-body">
+              {hasSourcePdf && !isMock ? (
+                <>
+                  <iframe
+                    title="评分细则原始 PDF"
+                    className="rubric-pdf-frame"
+                    src={fileUrl(`/rubrics/${rid}/source.pdf`)}
+                  />
+                  <div className="ref-pdf-actions">
+                    <a
+                      href={fileUrl(`/rubrics/${rid}/source.pdf`)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="small"
+                    >
+                      在新窗口打开原 PDF
+                    </a>
+                  </div>
+                </>
+              ) : (
+                <div className="ref-pdf-note">
+                  {isMock && hasSourcePdf
+                    ? '演示模式下不显示 PDF 预览；正式环境会在这里显示原始评分细则 PDF。'
+                    : hasSourcePdf
+                      ? '原始 PDF 暂时不可用。'
+                      : '这是系统自带的评分细则，没有上传的原始 PDF。'}
                 </div>
               )}
             </div>
-            <div
-              className={`save-state ${saveError ? 'err' : dirty ? 'dirty' : ''}`}
-              style={{ marginTop: 10 }}
-            >
-              {readOnly
-                ? status === 'active'
-                  ? '已启用，内容不可修改'
-                  : '已停用，不能修改'
-                : saveError
-                  ? `保存失败：${saveError}`
-                  : saving
-                    ? '正在保存…'
-                    : dirty
-                      ? '有修改尚未保存，稍后自动保存…'
-                      : lastSavedAt
-                        ? `已保存 · ${fmtTime(lastSavedAt)}`
-                        : '尚未保存'}
-            </div>
-            {!readOnly && (
-              <div className="form-hint">
-                修改后系统会自动保存并重新核对；全部通过后才能启用。
-              </div>
-            )}
-          </div>
-
-          <div className="card card-pad">
-            <Tabs
-              size="small"
-              activeKey={tab}
-              onChange={(k) => setTab(k as 'human' | 'pdf')}
-              items={[
-                {
-                  key: 'human',
-                  label: '校对稿',
-                  children: (
-                    <div className="rubric-preview">
-                      {humanMd ? (
-                        <MarkdownDoc markdown={humanMd} />
-                      ) : (
-                        <div className="form-hint">暂无预览</div>
-                      )}
-                    </div>
-                  ),
-                },
-                {
-                  key: 'pdf',
-                  label: '原 PDF',
-                  children: hasSourcePdf ? (
-                    isMock ? (
-                      <div>
-                        <div className="form-hint" style={{ marginTop: 0 }}>
-                          演示模式下不显示 PDF 预览；正式环境会在这里显示原始评分细则 PDF。
-                        </div>
-                        <Tooltip title="演示模式下没有 PDF 文件">
-                          <span>
-                            <Button size="small" disabled>
-                              在新窗口打开原 PDF
-                            </Button>
-                          </span>
-                        </Tooltip>
-                      </div>
-                    ) : (
-                      <div>
-                        <iframe
-                          title="评分细则原始 PDF"
-                          className="rubric-pdf-frame"
-                          src={fileUrl(`/rubrics/${rid}/source.pdf`)}
-                        />
-                        <div style={{ marginTop: 8 }}>
-                          <a
-                            href={fileUrl(`/rubrics/${rid}/source.pdf`)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="small"
-                          >
-                            在新窗口打开原 PDF
-                          </a>
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="form-hint" style={{ marginTop: 0 }}>
-                      这是系统自带的评分细则，没有上传的原始 PDF。
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </div>
+          )}
         </aside>
       </div>
-
-      {status === 'draft' && (
-        <div className="confirm-bar rubric-confirm-bar">
-          <div className="summary">
-            {form.structure.groups.length} 个一级指标 · {form.structure.indicators.length} 个二级指标
-            · 总分 <b>{form.total}</b>
-            <div className="faint small">
-              {!validation?.ok
-                ? '处理完所有需要修改的项目后才能启用。'
-                : dirty || saving
-                  ? '正在保存修改，保存完成后才能启用。'
-                  : saveError
-                    ? '上次保存失败，请先保存成功。'
-                    : '启用后内容不可修改，新建批次时即可选用。'}
-            </div>
-          </div>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
-            {dirty && !saving && (
-              <Button size="large" onClick={() => void saveNow()}>
-                保存
-              </Button>
-            )}
-            <Tooltip
-              title={
-                !validation?.ok
-                  ? '还有内容需要修改'
-                  : dirty || saving
-                    ? '修改正在保存'
-                    : saveError
-                      ? '上次保存失败'
-                      : undefined
-              }
-            >
-              <span>
-                <Button
-                  type="primary"
-                  size="large"
-                  icon={<CheckOutlined />}
-                  loading={confirming}
-                  disabled={!canConfirm}
-                  onClick={() => void handleConfirm()}
-                >
-                  确认启用
-                </Button>
-              </span>
-            </Tooltip>
-          </div>
-        </div>
-      )}
-    </>
+    </div>
   );
 }

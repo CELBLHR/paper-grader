@@ -1,4 +1,10 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import {
+  createHashRouter,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { Button } from 'antd';
 import { Splash, useAuth } from './auth';
 import { AppShell } from './components/AppShell';
@@ -8,7 +14,6 @@ import { NewBatchPage } from './pages/NewBatch';
 import { IdentifyPage } from './pages/Identify';
 import { BoardPage } from './pages/Board';
 import { ReportPage } from './pages/Report';
-import { ManualReviewPage } from './pages/ManualReview';
 import { RubricListPage } from './pages/RubricList';
 import { RubricImportPage } from './pages/RubricImport';
 import { RubricDetailPage } from './pages/RubricDetail';
@@ -33,22 +38,45 @@ function NotFound() {
   );
 }
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<RequireAuth />}>
-        <Route path="/" element={<BatchListPage />} />
-        <Route path="/batches/new" element={<NewBatchPage />} />
-        <Route path="/batches/:bid" element={<BoardPage />} />
-        <Route path="/batches/:bid/identify" element={<IdentifyPage />} />
-        <Route path="/batches/:bid/teams/:code" element={<ReportPage />} />
-        <Route path="/batches/:bid/teams/:code/review" element={<ManualReviewPage />} />
-        <Route path="/rubrics" element={<RubricListPage />} />
-        <Route path="/rubrics/import" element={<RubricImportPage />} />
-        <Route path="/rubrics/:rid" element={<RubricDetailPage />} />
-      </Route>
-      <Route path="*" element={<NotFound />} />
-    </Routes>
-  );
+function LogoutPage() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        await logout();
+      } finally {
+        if (alive) navigate('/login', { replace: true });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // 只在进入退出路由时执行一次；logout 是稳定的 useCallback
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return <Splash />;
 }
+
+export const router = createHashRouter([
+  { path: '/login', element: <LoginPage /> },
+  { path: '/logout', element: <LogoutPage /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      { index: true, element: <BatchListPage /> },
+      { path: 'batches/new', element: <NewBatchPage /> },
+      { path: 'batches/:bid', element: <BoardPage /> },
+      { path: 'batches/:bid/identify', element: <IdentifyPage /> },
+      { path: 'batches/:bid/teams/:code', element: <ReportPage /> },
+      { path: 'batches/:bid/teams/:code/review', element: <ReportPage reviewMode /> },
+      { path: 'rubrics', element: <RubricListPage /> },
+      { path: 'rubrics/import', element: <RubricImportPage /> },
+      { path: 'rubrics/:rid', element: <RubricDetailPage /> },
+    ],
+  },
+  { path: '*', element: <NotFound /> },
+]);

@@ -121,8 +121,10 @@ export function NewBatchPage() {
   return (
     <>
       <PageHeader
-        back={{ to: '/', label: '返回批次列表' }}
-        eyebrow="新建批次"
+        breadcrumb={[
+          { label: '批次', to: '/' },
+          { label: '新建批次' },
+        ]}
         title="上传与识别"
         sub="先选安装包与队号名单。识别阶段只查看压缩包里的文件清单，不会解压整包，也不产生批改费用；确认前可以随时退出。"
       />

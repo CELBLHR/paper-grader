@@ -1,49 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Input,
-  InputNumber,
-  Select,
-  Switch,
-  Table,
-  Tooltip,
-} from 'antd';
+import { Alert, App as AntApp, Button, InputNumber, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   DownloadOutlined,
   FileExcelOutlined,
-  FilePdfOutlined,
   FileSearchOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
+  RightOutlined,
   ThunderboltFilled,
 } from '@ant-design/icons';
-import type { Team, TeamStatus } from '../types';
-import { api, ApiError, fileUrl, getSource } from '../api';
-import {
-  fmtClock,
-  fmtTime,
-  pct,
-} from '../lib/format';
+import type { Team } from '../types';
 import {
   ABNORMAL_STATUS,
   batchStatusMeta,
-  fontMeta,
   hasScore,
   teamStatusMeta,
-  verifyMeta,
+  type Tone,
 } from '../lib/status';
+import { api, ApiError, fileUrl, getSource } from '../api';
+import { fmtClock, fmtScore, fmtTime, pct } from '../lib/format';
 import { PageHeader } from '../components/PageHeader';
-import { StatTile } from '../components/StatTile';
 import { Pill } from '../components/Pill';
-import { ScoreCell } from '../components/ScoreCell';
 import { EmptyState } from '../components/EmptyState';
 
-type SortKey = 'code' | 'score_desc' | 'score_asc' | 'status';
+type QueueTab = 'all' | 'warn' | 'reviewed';
 
 function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
   const esc = (v: string | number) => {
@@ -60,16 +43,20 @@ function downloadCsv(filename: string, header: string[], rows: (string | number)
   URL.revokeObjectURL(url);
 }
 
+function boardStatus(t: Team): { label: string; tone: Tone } {
+  if (t.reviewed) return { label: '已人工复核', tone: 'run' };
+  if (ABNORMAL_STATUS.has(t.status)) return { label: '需人工核对', tone: 'warn' };
+  return teamStatusMeta(t.status);
+}
+
 export function BoardPage() {
   const { bid = '' } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { message, modal } = AntApp.useApp();
 
   const [keyword, setKeyword] = useState('');
-  const [status, setStatus] = useState<string>('');
-  const [sort, setSort] = useState<SortKey>('code');
-  const [onlyAbnormal, setOnlyAbnormal] = useState(false);
-  const [reviewFilter, setReviewFilter] = useState<'all' | 'reviewed' | 'unreviewed'>('all');
+  const [tab, setTab] = useState<QueueTab>('all');
   const [concurrency, setConcurrency] = useState(10);
 
   const batchQ = useQuery({ queryKey: ['batch', bid], queryFn: () => api.getBatch(bid) });
@@ -79,12 +66,8 @@ export function BoardPage() {
     queryFn: () => api.getProgress(bid),
     refetchInterval: (query) => (query.state.data?.running ? 3000 : false),
   });
-  const rubricsQ = useQuery({ queryKey: ['rubrics'], queryFn: () => api.listRubrics('all') });
 
   const batch = batchQ.data;
-  const rubricName = batch
-    ? rubricsQ.data?.find((r) => r.id === batch.rubric_id)?.name
-    : undefined;
   const teams = teamsQ.data ?? [];
   const progress = progressQ.data;
   const running = progress?.running ?? batch?.status === 'running';
@@ -113,47 +96,30 @@ export function BoardPage() {
     return () => clearInterval(timer);
   }, [running, bid, qc]);
 
-  const statusOptions = useMemo(() => {
-    // 界面把中间状态合并显示（如 gated / converted 都叫「待批改」），筛选也按显示标签合并
-    const counts = new Map<string, number>();
-    for (const t of teams) {
-      const label = teamStatusMeta(t.status).label;
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return Array.from(counts.entries()).map(([label, n]) => ({
-      value: label,
-      label: `${label} ${n}`,
-    }));
-  }, [teams]);
+  const counts = useMemo(
+    () => ({
+      all: teams.length,
+      warn: teams.filter((t) => ABNORMAL_STATUS.has(t.status)).length,
+      reviewed: teams.filter((t) => t.reviewed).length,
+    }),
+    [teams],
+  );
 
   const rows = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     let list = teams;
     if (kw) {
       list = list.filter(
-        (t) => t.code.toLowerCase().includes(kw) || (t.school ?? '').toLowerCase().includes(kw),
+        (t) =>
+          t.code.toLowerCase().includes(kw) ||
+          (t.school ?? '').toLowerCase().includes(kw) ||
+          (t.title ?? '').toLowerCase().includes(kw),
       );
     }
-    if (status) list = list.filter((t) => teamStatusMeta(t.status).label === status);
-    if (onlyAbnormal) list = list.filter((t) => ABNORMAL_STATUS.has(t.status));
-    if (reviewFilter === 'reviewed') list = list.filter((t) => t.reviewed);
-    else if (reviewFilter === 'unreviewed') list = list.filter((t) => !t.reviewed);
-    const arr = list.slice();
-    if (sort === 'score_desc') {
-      arr.sort((a, b) => Number(hasScore(b) ? b.total : -1) - Number(hasScore(a) ? a.total : -1));
-    } else if (sort === 'score_asc') {
-      arr.sort((a, b) => Number(hasScore(a) ? a.total : 999) - Number(hasScore(b) ? b.total : 999));
-    } else if (sort === 'status') {
-      arr.sort(
-        (a, b) =>
-          teamStatusMeta(a.status).label.localeCompare(teamStatusMeta(b.status).label, 'zh-CN') ||
-          a.code.localeCompare(b.code),
-      );
-    } else {
-      arr.sort((a, b) => a.code.localeCompare(b.code));
-    }
-    return arr;
-  }, [teams, keyword, status, onlyAbnormal, reviewFilter, sort]);
+    if (tab === 'warn') list = list.filter((t) => ABNORMAL_STATUS.has(t.status));
+    else if (tab === 'reviewed') list = list.filter((t) => t.reviewed);
+    return list.slice().sort((a, b) => a.code.localeCompare(b.code));
+  }, [teams, keyword, tab]);
 
   const startRun = () => {
     modal.confirm({
@@ -192,15 +158,14 @@ export function BoardPage() {
     if (getSource() === 'mock') {
       downloadCsv(
         `${bid}_汇总.csv`,
-        ['队号', '学校', '状态', '总分', '核对', '字体字号', '报告'],
+        ['队号', '学校', '作品名称', '状态', '总分', 'AI 原判总分'],
         teams.map((t) => [
           t.code,
           t.school,
-          teamStatusMeta(t.status).label,
+          t.title ?? '',
+          boardStatus(t).label,
           hasScore(t) ? (t.total ?? '') : '无分',
-          t.verify ? verifyMeta(t.verify).label : '',
-          t.font_status ? fontMeta(t.font_status).label : '',
-          hasScore(t) ? '有' : '无',
+          t.ai_total ?? '',
         ]),
       );
       message.info('演示模式：已按汇总表列结构导出 CSV；正式环境导出 xlsx');
@@ -221,14 +186,13 @@ export function BoardPage() {
     a.click();
   };
 
-  const openPdf = (code: string, dl = false) => {
+  const openPdf = (code: string) => {
     if (getSource() === 'mock') {
       message.info('演示模式：正式环境会返回 PDF 文件');
       return;
     }
     const a = document.createElement('a');
-    a.href = fileUrl(`/teams/${bid}/${code}/report.pdf${dl ? '?dl=1' : ''}`);
-    if (!dl) a.target = '_blank';
+    a.href = fileUrl(`/teams/${bid}/${code}/report.pdf?dl=1`);
     a.click();
   };
 
@@ -237,146 +201,109 @@ export function BoardPage() {
       title: '队号',
       dataIndex: 'code',
       width: 92,
-      fixed: 'left',
       render: (code: string) => (
-        <Link to={`/batches/${bid}/teams/${code}`} className="code-link">
-          {code}
-        </Link>
+        <span className="mono row-main-title">{code}</span>
       ),
     },
     {
-      title: '学校',
+      title: '参赛单位',
       dataIndex: 'school',
-      width: 170,
-      render: (school: string) => <span style={{ fontSize: 13 }}>{school || '—'}</span>,
+      width: 176,
+      render: (school: string) => (
+        <span style={{ fontSize: 13 }}>{school || '—'}</span>
+      ),
+    },
+    {
+      title: '作品名称',
+      dataIndex: 'title',
+      ellipsis: true,
+      render: (title: string | null) => (
+        <span className="queue-work-title" title={title ?? undefined}>
+          {title || '—'}
+        </span>
+      ),
     },
     {
       title: '状态',
-      dataIndex: 'status',
-      width: 104,
-      render: (s: string) => {
-        const m = teamStatusMeta(s);
-        return <Pill tone={m.tone}>{m.label}</Pill>;
-      },
-    },
-    {
-      title: '总分',
-      dataIndex: 'total',
-      width: 80,
-      align: 'left',
-      render: (_, t) => <ScoreCell team={t} />,
-    },
-    {
-      title: '核对',
-      dataIndex: 'verify',
-      width: 78,
-      render: (v: Team['verify']) => {
-        const m = verifyMeta(v);
-        return v ? <Pill tone={m.tone} dot={false}>{m.label}</Pill> : <span className="faint">—</span>;
-      },
-    },
-    {
-      title: '字体字号',
-      dataIndex: 'font_status',
-      width: 96,
-      render: (v: Team['font_status']) => {
-        const m = fontMeta(v);
-        if (!v) return <span className="faint">—</span>;
+      key: 'status',
+      width: 132,
+      render: (_, t) => {
+        const m = boardStatus(t);
+        const tip = t.reviewed
+          ? `已人工复核${t.manual_by ? ` · ${t.manual_by}` : ''}${
+              t.manual_at ? ` · ${fmtTime(t.manual_at)}` : ''
+            }`
+          : ABNORMAL_STATUS.has(t.status)
+            ? t.error || teamStatusMeta(t.status).label
+            : undefined;
         return (
-          <Tooltip
-            title={
-              v === 'unknown'
-                ? '扫描件没有可读取的文字，无法核对字体；不会因此扣分'
-                : undefined
-            }
-          >
+          <Tooltip title={tip}>
             <span>
-              <Pill tone={m.tone} dot={false}>
-                {m.label}
-              </Pill>
+              <Pill tone={m.tone}>{m.label}</Pill>
             </span>
           </Tooltip>
         );
       },
     },
     {
-      title: '复核',
-      key: 'reviewed',
-      width: 92,
-      render: (_, t) =>
-        t.reviewed ? (
-          <Tooltip
-            title={`已人工复核${t.manual_by ? ` · ${t.manual_by}` : ''}${
-              t.manual_at ? ` · ${fmtTime(t.manual_at)}` : ''
-            }`}
-          >
-            <span>
-              <Pill tone="ok" dot={false}>
-                已复核
-              </Pill>
+      title: '总分',
+      dataIndex: 'total',
+      width: 126,
+      render: (_, t) => {
+        if (!hasScore(t)) return <span className="faint">无分</span>;
+        const diff = t.ai_total !== null && t.ai_total !== undefined && t.ai_total !== t.total;
+        return (
+          <span className="queue-score">
+            <span
+              className="mono"
+              style={{
+                fontWeight: 700,
+                color: diff ? 'var(--primary-2)' : undefined,
+              }}
+            >
+              {fmtScore(t.total)}
             </span>
-          </Tooltip>
-        ) : (
-          <span className="faint small">—</span>
-        ),
-    },
-    {
-      title: '报告',
-      key: 'report',
-      width: 104,
-      render: (_, t) =>
-        hasScore(t) ? (
-          <span style={{ display: 'inline-flex', gap: 10 }}>
-            <Link to={`/batches/${bid}/teams/${t.code}`} className="small">
-              在线
-            </Link>
-            {t.has_pdf === false ? (
-              // 后端明确告知 PDF 缺失（例如文件被清理）：不给死链，避免点了才 404
-              <Tooltip title="报告 PDF 不存在，可重新导出">
-                <span className="faint small">无 PDF</span>
-              </Tooltip>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openPdf(t.code, true)}
-                className="linklike small"
-                style={{
-                  background: 'none',
-                  border: 0,
-                  padding: 0,
-                  cursor: 'pointer',
-                  color: '#2b54d9',
-                  font: 'inherit',
-                  fontSize: 12,
-                }}
+            {diff && (
+              <span
+                className="queue-ai-origin mono"
+                title={`AI 原判总分 ${fmtScore(t.ai_total)}`}
+                style={{ textDecoration: 'line-through' }}
               >
-                PDF
-              </button>
+                {fmtScore(t.ai_total)}
+              </span>
             )}
           </span>
-        ) : (
-          <span className="faint small">—</span>
-        ),
+        );
+      },
     },
     {
-      title: '说明',
-      dataIndex: 'error',
-      width: 180,
-      render: (err: string | null) =>
-        err ? (
-          <Tooltip title={err}>
-            <span className="small cell-ellipsis" style={{ color: '#8a1c13' }}>
-              {err}
-            </span>
-          </Tooltip>
-        ) : (
-          <span className="faint small">—</span>
-        ),
+      title: '',
+      key: 'action',
+      width: 116,
+      align: 'right',
+      render: (_, t) => (
+        <div className="row-end-cell">
+          {hasScore(t) && t.has_pdf !== false && (
+            <button
+              type="button"
+              className="row-quick-btn queue-pdf-btn"
+              title="下载评分报告 PDF"
+              onClick={(e) => {
+                e.stopPropagation();
+                openPdf(t.code);
+              }}
+            >
+              <DownloadOutlined />
+              PDF
+            </button>
+          )}
+          <span className="row-chevron">
+            <RightOutlined />
+          </span>
+        </div>
+      ),
     },
   ];
-
-  const total = teams.length;
-  const shown = rows.length;
 
   if (batchQ.isLoading || teamsQ.isLoading) {
     return (
@@ -399,53 +326,48 @@ export function BoardPage() {
   }
 
   const meta = batchStatusMeta(batch.status);
-  const p = stats ? pct(stats.done, stats.total) : 0;
-  const needsHuman = stats?.needs_human ?? 0;
-  const gradable = Math.max(1, (stats?.total ?? total) - needsHuman);
+  const gradable = Math.max(1, (stats?.total ?? teams.length) - (stats?.needs_human ?? 0));
   const needConfirmFirst =
     ['identified', 'uploaded', 'created'].includes(batch.status) && teams.length === 0;
 
   return (
     <>
-      <PageHeader
-        back={{ to: '/', label: '返回批次列表' }}
-        eyebrow={
-          <>
-            队列看板 <span className="sep">/</span> <span className="mono">{bid}</span>
-          </>
-        }
-        title={batch.name}
-        sub={
-          <>
-            <Pill tone={meta.tone}>{meta.label}</Pill>
-            <span>评分标准：{rubricName ?? '—'}</span>
-            <span className="sep" style={{ color: '#d3d7dd' }}>
-              ·
+      <div className="page-head">
+        <div>
+          <div className="breadcrumb">
+            <Link to="/">批次</Link>
+            <span className="sep">/</span>
+            <span className="curr">
+              {batch.name} · {batch.id}
             </span>
-            <span>{total} 队</span>
-          </>
-        }
-        actions={
-          <>
-            <Tooltip title="重新读取">
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={() => {
-                  void batchQ.refetch();
-                  void teamsQ.refetch();
-                  void progressQ.refetch();
-                }}
-              />
-            </Tooltip>
-            <Button icon={<FileExcelOutlined />} onClick={exportXlsx}>
-              导出汇总表
-            </Button>
-            <Button icon={<DownloadOutlined />} onClick={exportZip}>
-              打包下载
-            </Button>
-          </>
-        }
-      />
+          </div>
+          <div className="page-title-row">
+            <h1 className="page-title">队列看板</h1>
+            <Pill tone={meta.tone}>{meta.label}</Pill>
+          </div>
+          <p className="page-sub">
+            点击任意队伍进入报告页，可在报告页左侧直接连续切换本批次全部队伍。
+          </p>
+        </div>
+        <div className="head-actions">
+          <Tooltip title="重新读取">
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => {
+                void batchQ.refetch();
+                void teamsQ.refetch();
+                void progressQ.refetch();
+              }}
+            />
+          </Tooltip>
+          <Button icon={<FileExcelOutlined />} onClick={exportXlsx}>
+            导出汇总表
+          </Button>
+          <Button icon={<DownloadOutlined />} onClick={exportZip}>
+            打包下载
+          </Button>
+        </div>
+      </div>
 
       {running && (
         <div className="run-panel">
@@ -461,7 +383,9 @@ export function BoardPage() {
               <span>
                 已出分 <b>{progress?.scored ?? stats?.done ?? 0}</b> / {gradable}
               </span>
-              {needsHuman > 0 && <span>另有 {needsHuman} 队需人工</span>}
+              {(stats?.needs_human ?? 0) > 0 && (
+                <span>另有 {stats?.needs_human ?? 0} 队需人工</span>
+              )}
               <span>进度会自动更新</span>
               <span style={{ color: '#9fb6ff' }}>可以关闭本页，稍后回来查看</span>
             </div>
@@ -479,23 +403,27 @@ export function BoardPage() {
         </div>
       )}
 
-      <div className="stat-grid">
-        <StatTile label="队伍" value={stats?.total ?? total} hint="本批队伍总数" />
-        <StatTile
-          label="已完成"
-          value={stats?.done ?? 0}
-          tone={(stats?.done ?? 0) > 0 ? 'accent' : undefined}
-          hint={`${p}% 已出分`}
-        />
-        <StatTile label="待处理" value={stats?.pending ?? 0} hint="等待批改 / 批改中 / 待核对" />
-        <StatTile
-          label="需人工"
-          value={stats?.needs_human ?? 0}
-          unit="队"
-          tone={(stats?.needs_human ?? 0) > 0 ? 'warn' : undefined}
-          hint="失败 / 无效 / 缺报告"
-        />
-      </div>
+      {!running && (stats?.pending ?? 0) > 0 && (
+        <div className="actions-card">
+          <Button type="primary" icon={<PlayCircleOutlined />} onClick={startRun}>
+            开始批改
+          </Button>
+          <div className="conc-field">
+            同时批改篇数
+            <InputNumber
+              min={1}
+              max={30}
+              value={concurrency}
+              onChange={(v) => setConcurrency(Number(v) || 10)}
+              style={{ width: 70 }}
+              size="small"
+            />
+          </div>
+          <span className="small faint">
+            一般保持默认即可；同时批改的篇数越多，占用的资源越多。
+          </span>
+        </div>
+      )}
 
       {needConfirmFirst ? (
         <div className="card">
@@ -512,44 +440,6 @@ export function BoardPage() {
         </div>
       ) : (
         <>
-          <div className="actions-card">
-            {(stats?.pending ?? 0) > 0 && !running ? (
-              <>
-                <Button type="primary" icon={<PlayCircleOutlined />} onClick={startRun}>
-                  开始批改
-                </Button>
-                <div className="conc-field">
-                  同时批改篇数
-                  <InputNumber
-                    min={1}
-                    max={30}
-                    value={concurrency}
-                    onChange={(v) => setConcurrency(Number(v) || 10)}
-                    style={{ width: 70 }}
-                    size="small"
-                  />
-                </div>
-                <span className="small faint">一般保持默认即可；同时批改的篇数越多，占用的资源越多。</span>
-              </>
-            ) : running ? (
-              <span className="small" style={{ color: '#1d4ed8' }}>
-                <ThunderboltFilled style={{ marginRight: 6 }} />
-                正在批改，进度会自动更新；可以关闭本页，稍后回来查看。
-              </span>
-            ) : (
-              <span className="small muted">
-                队列已处理完。可导出汇总表或打包下载全部报告。
-              </span>
-            )}
-            <div className="spacer" style={{ marginLeft: 'auto' }} />
-            <Button type="text" icon={<FileExcelOutlined />} onClick={exportXlsx}>
-              汇总表
-            </Button>
-            <Button type="text" icon={<DownloadOutlined />} onClick={exportZip}>
-              全部报告
-            </Button>
-          </div>
-
           {progress?.error && (
             <Alert
               type="error"
@@ -560,53 +450,40 @@ export function BoardPage() {
             />
           )}
 
-          <div className="card table-card">
-            <div className="card-head" style={{ flexWrap: 'wrap', rowGap: 10 }}>
-              <div className="toolbar">
-                <Input.Search
-                  allowClear
-                  placeholder="搜队号或学校"
+          <div className="card table-card queue-card">
+            <div className="queue-toolbar">
+              <div className="seg-tabs" role="tablist" aria-label="队伍筛选">
+                <button
+                  type="button"
+                  className={`seg-tab${tab === 'all' ? ' active' : ''}`}
+                  onClick={() => setTab('all')}
+                >
+                  全部 {counts.all}
+                </button>
+                <button
+                  type="button"
+                  className={`seg-tab${tab === 'warn' ? ' active' : ''}`}
+                  onClick={() => setTab('warn')}
+                >
+                  需人工 {counts.warn}
+                </button>
+                <button
+                  type="button"
+                  className={`seg-tab${tab === 'reviewed' ? ' active' : ''}`}
+                  onClick={() => setTab('reviewed')}
+                >
+                  已人工复核 {counts.reviewed}
+                </button>
+              </div>
+              <div className="queue-toolbar-right">
+                <span className="queue-tip">点击整行查看 / 复核报告</span>
+                <input
+                  className="toolbar-search"
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
-                  style={{ width: 220 }}
+                  placeholder="搜队号、学校或作品名…"
+                  aria-label="搜索队伍"
                 />
-                <Select
-                  allowClear
-                  placeholder="全部状态"
-                  value={status || undefined}
-                  onChange={(v) => setStatus(v ?? '')}
-                  options={statusOptions}
-                  style={{ width: 150 }}
-                />
-                <Select<'all' | 'reviewed' | 'unreviewed'>
-                  value={reviewFilter}
-                  onChange={setReviewFilter}
-                  style={{ width: 132 }}
-                  options={[
-                    { value: 'all', label: '全部复核状态' },
-                    { value: 'reviewed', label: '已复核' },
-                    { value: 'unreviewed', label: '未复核' },
-                  ]}
-                />
-                <Select<SortKey>
-                  value={sort}
-                  onChange={setSort}
-                  style={{ width: 156 }}
-                  options={[
-                    { value: 'code', label: '按队号' },
-                    { value: 'score_desc', label: '分数从高到低' },
-                    { value: 'score_asc', label: '分数从低到高' },
-                    { value: 'status', label: '按状态' },
-                  ]}
-                />
-                <span className="small muted" style={{ display: 'inline-flex', gap: 8 }}>
-                  <Switch size="small" checked={onlyAbnormal} onChange={setOnlyAbnormal} />
-                  只看需人工
-                </span>
-              </div>
-              <div className="count-hint">
-                共 {total} 队
-                {shown !== total ? `，当前显示 ${shown} 队` : ''}
               </div>
             </div>
 
@@ -614,8 +491,21 @@ export function BoardPage() {
               rowKey="code"
               columns={columns}
               dataSource={rows}
-              scroll={{ x: 1012 }}
-              rowClassName={(t) => (ABNORMAL_STATUS.has(t.status) ? 'row-abnormal' : '')}
+              scroll={{ x: 960 }}
+              onRow={(t) => ({
+                tabIndex: 0,
+                className: `clickable-row${
+                  ABNORMAL_STATUS.has(t.status) && !t.reviewed ? ' queue-row-warn' : ''
+                }`,
+                onClick: () => navigate(`/batches/${bid}/teams/${t.code}`),
+                onKeyDown: (e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/batches/${bid}/teams/${t.code}`);
+                  }
+                },
+              })}
               pagination={{
                 pageSize: 20,
                 showSizeChanger: true,
@@ -627,21 +517,19 @@ export function BoardPage() {
                 emptyText: (
                   <EmptyState
                     icon={<FileSearchOutlined />}
-                    title={total === 0 ? '还没有队伍' : '没有匹配的队伍'}
+                    title={teams.length === 0 ? '还没有队伍' : '没有匹配的队伍'}
                     desc={
-                      total === 0
+                      teams.length === 0
                         ? '确认识别结果后，队伍会出现在这里。'
-                        : '换个关键词或状态再试一次。'
+                        : '换个关键词或筛选条件再试一次。'
                     }
                     action={
-                      total > 0 ? (
+                      teams.length > 0 ? (
                         <Button
                           size="small"
                           onClick={() => {
                             setKeyword('');
-                            setStatus('');
-                            setOnlyAbnormal(false);
-                            setReviewFilter('all');
+                            setTab('all');
                           }}
                         >
                           清除筛选
@@ -654,15 +542,6 @@ export function BoardPage() {
             />
           </div>
         </>
-      )}
-
-      {teams.some((t) => t.status === 'failed') && (
-        <div className="notice bad" style={{ marginTop: 14 }}>
-          <span>
-            有 {teams.filter((t) => t.status === 'failed').length} 队批改失败，分数列显示为「无分」。
-            失败原因见「说明」列；这批队伍不会用 0 分或估算分代替。
-          </span>
-        </div>
       )}
     </>
   );

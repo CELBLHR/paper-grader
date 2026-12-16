@@ -74,6 +74,12 @@ export interface Team {
   reviewed?: boolean;
   manual_by?: string | null;
   manual_at?: string | null;
+  /** 作品名称（来自 AI 报告 META；无报告时为 null） */
+  title?: string | null;
+  /** AI 原判总分（不随人工复核变化） */
+  ai_total?: number | null;
+  /** AI 出分时间（ISO UTC） */
+  scored_at?: string | null;
 }
 
 export interface Candidate {
@@ -180,9 +186,19 @@ export interface TeamReportBody {
   sections: Record<string, TeamReportSection>;
 }
 
+export interface TeamReportAiItem {
+  score: number;
+  band: string;
+  evidence: string;
+  deduction: string;
+  advice: string;
+}
+
 export interface TeamReportAi {
   total: number;
-  items: Record<string, { score: number; band: string }>;
+  title?: string | null;
+  items: Record<string, TeamReportAiItem>;
+  sections: Record<string, TeamReportSection>;
 }
 
 export interface TeamReportRubric {
