@@ -118,6 +118,8 @@ def main():
         bid = repo.create_batch(conn, name="人工复核自测", rubric_id="intl-2026-r1",
                                 policy_id="default-v2", fact_version="facts-v4")
         repo.add_teams(conn, bid, [{"code": "C001", "school": "示例学校",
+                                    "source_type": "pdf"},
+                                   {"code": "C002", "school": "无报告学校",
                                     "source_type": "pdf"}])
         repo.confirm_gate(conn, bid, "test")
         wd = pipeline.work_dir(bid, "C001")
@@ -147,6 +149,31 @@ def main():
         item0 = d["report"]["items"][0]
         check({"code", "name", "full", "bands", "score", "band", "evidence",
                "deduction", "advice"} <= set(item0), "明细项字段齐全")
+        check(d["team"].get("title") == "测试作品", f"team.title 有值（{d['team'].get('title')}）")
+        check("scored_at" in d["team"], "team.scored_at 字段存在")
+        check(d["team"].get("ai_total") == total, "team.ai_total = AI 原总分")
+        ai0 = d["ai"]
+        check({"total", "items", "sections"} <= set(ai0 or {}), "ai 含 total/items/sections")
+        c0 = item0["code"]
+        a0 = (ai0.get("items") or {}).get(c0) or {}
+        check({"score", "band", "evidence", "deduction", "advice"} <= set(a0),
+              "ai.items 含三段原文文本")
+        check(a0.get("evidence") == item0["evidence"], "ai 的 evidence 与当前一致（未复核时）")
+        check({"3", "4", "5", "6", "7"} <= set((ai0.get("sections") or {})),
+              "ai.sections 含 3~7 节 {title,text}")
+        check(all({"title", "text"} <= set(v) for v in ai0["sections"].values()),
+              "ai.sections 每节都有 title/text")
+        check("META|" not in ai0["sections"]["7"]["text"], "ai.sections['7'] 不含 META 行")
+        check("META|" not in d["report"]["sections"]["7"]["text"],
+              "report.sections['7'] 也不含 META 行")
+
+        # 无报告队伍：字段为 null 但不报错
+        r = c.get(f"/api/teams/{bid}/C002")
+        check(r.status_code == 200, f"无报告队伍 GET 200（{r.status_code}）")
+        d_none = r.json()
+        check(d_none["ai"] is None and d_none["report"] is None, "无报告：ai/report 为 null")
+        check(d_none["team"].get("title") is None and d_none["team"].get("ai_total") is None,
+              "无报告：title/ai_total 为 null")
 
         # 找一个可改动的指标（当前档位区间有宽度）
         target = None
@@ -172,6 +199,9 @@ def main():
         check(d2["team"]["total"] == total - 1, "team.total 已更新")
         check(d2["team"]["reviewed"] is True and d2["manual"]["reviewer"] == "张老师",
               "标记已复核 + 记录复核人")
+        check(d2["ai"] == d["ai"], "人工复核后 ai（AI 原判）完全不变")
+        check(d2["team"]["ai_total"] == total, "team.ai_total 仍是 AI 原总分")
+        check(d2["team"].get("title") == "测试作品", "team.title 不随复核变化")
         check(md_path.read_bytes() == ai_before, "AI 原 report.md 未被改动")
         row = conn.execute("SELECT total, manual_by, manual_json FROM teams"
                            " WHERE batch_id=? AND code=?", (bid, "C001")).fetchone()
@@ -251,10 +281,19 @@ def main():
         t0 = next(x for x in rows2 if x["code"] == "C001")
         check(t0.get("reviewed") is True and t0.get("manual_by") == "李老师",
               "列表里 reviewed=True / manual_by 有值")
+        check(t0.get("title") == "测试作品", f"列表 title 有值（{t0.get('title')}）")
+        check(t0.get("ai_total") == total, f"列表 ai_total 是 AI 原总分（{t0.get('ai_total')}）")
+        check(t0.get("total") == total - 1, "列表 total 是当前生效分（人工后）")
+        t_none = next(x for x in rows2 if x["code"] == "C002")
+        check(t_none.get("title") is None and t_none.get("ai_total") is None,
+              "无报告队伍：列表 title/ai_total 为 None")
         c.post(f"/api/teams/{bid}/C001/report/reset")
         rows3 = c.get(f"/api/batches/{bid}/teams").json()
-        check(next(x for x in rows3 if x["code"] == "C001").get("reviewed") is False,
-              "reset 后 reviewed=False")
+        t3 = next(x for x in rows3 if x["code"] == "C001")
+        check(t3.get("reviewed") is False, "reset 后 reviewed=False")
+        check(t3.get("total") == total == t3.get("ai_total"),
+              "reset 后 total == ai_total")
+        check(t3.get("title") == "测试作品", "reset 后 title 不变")
 
         conn.close()
     finally:

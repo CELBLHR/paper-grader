@@ -742,19 +742,20 @@ def api_team_report(bid: str, code: str):
     try:
         t = _get_team(conn, bid, code)
         b = repo.get_batch(conn, bid)
+        if not b:
+            raise HTTPException(404, "批次不存在")
+        return _report_payload(bid, t, b, conn)
     finally:
         conn.close()
-    if not b:
-        raise HTTPException(404, "批次不存在")
-    return _report_payload(bid, t, b)
 
 
-def _report_payload(bid: str, t, b) -> dict:
+def _report_payload(bid: str, t, b, conn=None) -> dict:
     """报告接口返回（人工版优先）。GET / PUT / reset 共用同一形状。"""
     info = reports.verify_report_available(bid, t["code"], t)
     md_path = info["md"]
     ai_md = md_path.read_text(encoding="utf-8") if md_path and md_path.exists() else None
     override = _manual_dict(t)
+    brief = editing.ai_brief(md_path)
     rubric = None
     if ai_md is not None:
         try:
@@ -776,6 +777,9 @@ def _report_payload(bid: str, t, b) -> dict:
             "tokens", "steps", "usd", "secs", "error", "manual_by", "manual_at")
     team = {k: t[k] for k in keys}
     team["reviewed"] = bool(override)
+    team["title"] = brief.get("title")                 # 作品名称（AI 报告 META；无报告为 null）
+    team["ai_total"] = brief.get("ai_total")           # AI 原判总分（不随人工复核变）
+    team["scored_at"] = editing.scored_at(conn, t) if conn is not None else None
     out = {
         "batch_id": bid,
         "team": team,
@@ -850,7 +854,7 @@ def api_team_report_update(bid: str, code: str, payload: dict = Body(...)):
         t2 = _get_team(conn, bid, code)
         human = editing.human_markdown(ai_md, new_ov, rubric, t2, total=total)
         pipeline.render_pdf(md_path, reports.pdf_path(bid, code), text=human)
-        return _report_payload(bid, t2, b)
+        return _report_payload(bid, t2, b, conn)
     finally:
         conn.close()
 
@@ -883,7 +887,7 @@ def api_team_report_reset(bid: str, code: str):
                                       total=t2["total"],
                                       date=(t2["updated_at"] or "")[:10]))
         pipeline.render_pdf(md_path, reports.pdf_path(bid, code), text=human)
-        return _report_payload(bid, t2, b)
+        return _report_payload(bid, t2, b, conn)
     finally:
         conn.close()
 
@@ -956,6 +960,13 @@ def api_teams(bid: str):
             # 报告文件是否存在，让前端能决定要不要显示下载入口（而不是点了才 404）
             row["has_pdf"] = reports.pdf_path(bid, t["code"]).exists()
             row["reviewed"] = bool(t["manual_json"])
+            # 作品名称 & AI 原判总分（不随人工复核变）：从 AI 报告 md 读，按 mtime 缓存
+            try:
+                brief = editing.ai_brief(reports.best_md(bid, t["code"], t))
+            except Exception:  # noqa: BLE001
+                brief = {"title": None, "ai_total": None}
+            row["title"] = brief.get("title")
+            row["ai_total"] = brief.get("ai_total")
             out.append(row)
         return out
     finally:

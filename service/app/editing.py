@@ -85,7 +85,11 @@ def _fmt(x) -> str:
 
 
 def _parse_sections(lines):
-    """返回 {key: {"title","text"}}，只取 3~7 节（1/2 是表格）。"""
+    """返回 {key: {"title","text"}}，只取 3~7 节（1/2 是表格）。
+
+    注意：末尾的 META|... 行**不算进第 7 节正文**（那是机器用的元信息，
+    展示/编辑都不该看到它）。磁盘上的原 md 不受影响。
+    """
     out = {}
     cur = None
     buf = []
@@ -100,6 +104,8 @@ def _parse_sections(lines):
             buf = []
             continue
         if cur in SEC_KEYS:
+            if ln.strip().startswith("META|"):
+                continue
             buf.append(ln)
     if cur in SEC_KEYS:
         out[cur] = {"title": cur_title, "text": "\n".join(buf).strip()}
@@ -457,9 +463,95 @@ def structured(ai_md: str, override: dict | None, rubric: dict | None) -> dict:
 
 
 def ai_struct(ai_md: str) -> dict:
-    """AI 原始值（对照用）。"""
+    """AI 原判（对照用）：明细含三段原文文本 + 三~七文本。
+
+    始终来自 AI 原报告 md，不受人工复核影响；三段文本没有时给空字符串。
+    """
     p = parse_report(ai_md)
-    return {
-        "total": p["total"],
-        "items": {it["code"]: {"score": it["score"], "band": it["band"]} for it in p["items"]},
-    }
+    meta = reports.parse_meta(ai_md)
+    items = {}
+    for it in p["items"]:
+        items[it["code"]] = {
+            "score": it["score"],
+            "band": it["band"],
+            "evidence": it.get("evidence") or "",
+            "deduction": it.get("deduction") or "",
+            "advice": it.get("advice") or "",
+        }
+    sections = {}
+    for k in SEC_KEYS:
+        sec = p["sections"].get(k) or {}
+        sections[k] = {
+            "title": sec.get("title") or KEY2LABEL.get(k, ""),
+            "text": sec.get("text") or "",
+        }
+    return {"total": p["total"], "title": (meta.get("title") or None),
+            "items": items, "sections": sections}
+
+
+# ── 轻量读取：列表接口要的 title / ai_total（按文件 mtime 缓存）──────────
+_BRIEF_CACHE: dict[str, tuple[int, dict]] = {}
+
+
+def ai_brief(md_path) -> dict:
+    """从 AI 原报告 md 里取 {title, ai_total}。无文件时两项都是 None。
+
+    列表接口每队都要它；读过的文件按 (路径, mtime) 缓存，文件不变不重读。
+    """
+    empty = {"title": None, "ai_total": None}
+    try:
+        if md_path is None:
+            return empty
+        p = Path(md_path)
+        if not p.exists():
+            return empty
+        mtime = p.stat().st_mtime_ns
+        key = str(p)
+        hit = _BRIEF_CACHE.get(key)
+        if hit and hit[0] == mtime:
+            return hit[1]
+        md = p.read_text(encoding="utf-8")
+        meta = reports.parse_meta(md)
+        parsed = parse_report(md)
+        out = {"title": (meta.get("title") or None), "ai_total": parsed["total"]}
+        _BRIEF_CACHE[key] = (mtime, out)
+        return out
+    except Exception:  # noqa: BLE001
+        return empty
+
+
+def scored_at(conn, team) -> str | None:
+    """AI 出分时间（ISO 8601 UTC）。不随人工复核 / reset 改变。
+
+    优先取事件表里 team.status → done 的时间；老批次（重建库时没写事件）
+    回退到 result_json.started_at + elapsed_s（本机时区 → UTC）。
+    """
+    try:
+        ev = conn.execute(
+            "SELECT created_at FROM events WHERE batch_id=? AND code=?"
+            " AND action='team.status' AND to_status='done'"
+            " ORDER BY id DESC LIMIT 1",
+            (team["batch_id"], team["code"])).fetchone()
+    except Exception:  # noqa: BLE001
+        ev = None
+    if ev is not None and ev["created_at"]:
+        return ev["created_at"]
+    try:
+        rj = json.loads(team["result_json"] or "{}")
+    except Exception:  # noqa: BLE001
+        rj = {}
+    started = rj.get("started_at")
+    if not started:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.astimezone()           # naive → 按本机时区解释
+        try:
+            from datetime import timedelta
+            dt = dt + timedelta(seconds=float(rj.get("elapsed_s") or 0))
+        except (TypeError, ValueError):
+            pass
+        return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+    except Exception:  # noqa: BLE001
+        return None
