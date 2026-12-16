@@ -1,0 +1,2941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>评阅台 · 前端重构交互原型（顶栏 + 可折叠队伍栏 + 裸轨目录 + 原地分块复核）</title>
+  <style>
+    :root {
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-hover: #f6f8ff;
+      --line: #e5e7eb;
+      --line-2: #eef0f3;
+      --ink: #14171c;
+      --ink-2: #3a414c;
+      --doc-ink: #22262d;
+      --muted: #667080;
+      --faint: #98a0aa;
+      --primary: #2b54d9;
+      --primary-2: #1e42b8;
+      --primary-soft: #eef3ff;
+      --primary-ring: rgba(43, 84, 217, 0.16);
+      --ok: #0b6b4a;
+      --ok-soft: #e8f6ef;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+      --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+      --topbar-h: 56px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* ==================== Top Global Navigation Bar (56px) ==================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--topbar-h);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      min-width: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-decoration: none;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2b54d9, #1e42b8);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 6px rgba(43, 84, 217, 0.28);
+    }
+    .brand-name {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .top-nav-item {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 140ms, color 140ms;
+    }
+    .top-nav-item:hover {
+      background: var(--surface-subtle);
+      color: var(--ink);
+    }
+    .top-nav-item.active {
+      background: var(--primary-soft);
+      color: var(--primary-2);
+      font-weight: 600;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .proto-badge {
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .btn-ghost {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 140ms, color 140ms;
+    }
+    .btn-ghost:hover {
+      background: var(--canvas);
+      color: var(--ink);
+    }
+
+    /* ==================== Shared Buttons & Pills ==================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 140ms ease;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: var(--surface-subtle);
+      border-color: #d1d5db;
+      color: var(--ink);
+    }
+    .btn-sm {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+    .btn-xs {
+      height: 26px;
+      padding: 0 8px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(43, 84, 217, 0.25);
+    }
+    .btn-primary:hover {
+      background: var(--primary-2);
+      border-color: var(--primary-2);
+      color: #fff;
+    }
+    .btn-primary:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+    .btn-danger-ghost {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+    }
+    .btn-danger-ghost:hover {
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 9px;
+      border-radius: 999px;
+      line-height: 1.5;
+    }
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-primary { background: var(--primary-soft); color: var(--primary-2); }
+    .pill-neutral { background: #eef0f3; color: var(--muted); }
+
+    .mono {
+      font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==================== Shared Standard Page Container (Full-Width!) ==================== */
+    .std-page {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 32px 64px;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .breadcrumb a, .breadcrumb button {
+      border: none;
+      background: none;
+      padding: 0;
+      font-size: inherit;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .breadcrumb button:hover {
+      color: var(--primary);
+      text-decoration: underline;
+    }
+    .breadcrumb .sep { color: var(--faint); }
+    .breadcrumb .curr { color: var(--ink-2); font-weight: 500; }
+
+    .page-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      margin: 0;
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .page-sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      padding: 16px 20px;
+    }
+    .stat-label { font-size: 12.5px; color: var(--muted); }
+    .stat-val { font-size: 26px; font-weight: 700; margin: 4px 0 2px; letter-spacing: -0.02em; }
+    .stat-desc { font-size: 12px; color: var(--faint); }
+
+    .list-table-wrap { overflow-x: auto; }
+    .list-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .list-table th {
+      text-align: left;
+      padding: 11px 18px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-subtle);
+      white-space: nowrap;
+    }
+    .list-table td {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line-2);
+      vertical-align: middle;
+    }
+    .list-table tr:last-child td { border-bottom: none; }
+    .list-table tbody tr:hover td { background: var(--surface-hover); }
+    .progress-bar {
+      width: 110px;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--line-2);
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--ok);
+      border-radius: 99px;
+    }
+
+    /* ==================== Report Workspace (3-Column Adaptive Shell) ==================== */
+    .report-shell {
+      display: flex;
+      align-items: flex-start;
+      min-height: calc(100vh - var(--topbar-h));
+    }
+
+    /* Left Collapsible Team Switcher (ONLY on Report Page!) */
+    .team-rail {
+      width: 232px;
+      flex-shrink: 0;
+      position: sticky;
+      top: var(--topbar-h);
+      height: calc(100vh - var(--topbar-h));
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      transition: width 180ms ease, opacity 160ms ease, transform 180ms ease;
+      overflow: hidden;
+      z-index: 20;
+    }
+    .team-rail.collapsed {
+      width: 0;
+      border-right-color: transparent;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Fixed Left-Edge Handle: Always visible at any scroll depth when left rail is collapsed */
+    .rail-reopen-tab {
+      position: fixed;
+      top: calc(var(--topbar-h) + 18px);
+      left: 0;
+      z-index: 35;
+      height: 36px;
+      padding: 0 12px 0 10px;
+      border-radius: 0 10px 10px 0;
+      border: 1px solid var(--line);
+      border-left: none;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+      transition: background 140ms, color 140ms, border-color 140ms, padding-left 140ms;
+    }
+    .rail-reopen-tab:hover {
+      background: var(--primary-soft);
+      border-color: #c7d6fa;
+      color: var(--primary-2);
+      padding-left: 14px;
+    }
+
+    /* Full-Row Clickable Table Interactions (Batches & Queue Board) */
+    .list-table tbody tr.clickable-row {
+      cursor: pointer;
+      transition: background 130ms;
+    }
+    .list-table tbody tr.clickable-row:hover td {
+      background: #f5f8ff;
+    }
+    .row-main-title {
+      font-weight: 600;
+      color: var(--ink);
+      transition: color 130ms;
+    }
+    .clickable-row:hover .row-main-title {
+      color: var(--primary-2);
+    }
+    .row-end-cell {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .row-hover-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 140ms ease;
+    }
+    .clickable-row:hover .row-hover-actions,
+    .clickable-row:focus-within .row-hover-actions {
+      opacity: 1;
+    }
+    .row-quick-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 130ms;
+      white-space: nowrap;
+    }
+    .row-quick-btn:hover {
+      background: #fff;
+      border-color: var(--line);
+      color: var(--primary-2);
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+    }
+    .row-chevron {
+      color: var(--faint);
+      display: inline-flex;
+      align-items: center;
+      transition: transform 150ms ease, color 150ms ease;
+      margin-left: 2px;
+    }
+    .clickable-row:hover .row-chevron {
+      color: var(--primary);
+      transform: translateX(3px);
+    }
+    .row-action-cta {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .clickable-row:hover .row-action-cta {
+      color: var(--primary-2);
+    }
+
+    /* Queue Table Top Filter Bar */
+    .card-toolbar {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--line-2);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .seg-tabs {
+      display: inline-flex;
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg-tab {
+      border: none;
+      background: transparent;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 130ms;
+    }
+    .seg-tab:hover { color: var(--ink); }
+    .seg-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+    }
+    .toolbar-search {
+      width: 220px;
+      height: 32px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--surface-subtle);
+      padding: 0 11px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 140ms, background 140ms;
+    }
+    .toolbar-search:focus {
+      border-color: var(--primary);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .team-rail-head {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid var(--line-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .rail-back-btn {
+      border: none;
+      background: none;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rail-back-btn:hover {
+      background: var(--canvas);
+      color: var(--primary);
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 140ms;
+    }
+    .icon-btn:hover {
+      background: var(--canvas);
+      color: var(--ink);
+    }
+    .team-rail-filters {
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid var(--line-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mini-search {
+      width: 100%;
+      height: 30px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--surface-subtle);
+      padding: 0 10px;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 140ms, background 140ms;
+    }
+    .mini-search:focus {
+      border-color: var(--primary);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .filter-pills {
+      display: flex;
+      gap: 4px;
+    }
+    .filter-pill {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 4px 4px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 130ms;
+      white-space: nowrap;
+    }
+    .filter-pill:hover { background: var(--canvas); color: var(--ink); }
+    .filter-pill.active {
+      background: var(--primary-soft);
+      color: var(--primary-2);
+      font-weight: 600;
+    }
+    .team-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 8px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .team-item {
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      position: relative;
+      transition: background 130ms;
+    }
+    .team-item:hover { background: var(--canvas); }
+    .team-item.active {
+      background: var(--primary-soft);
+    }
+    .team-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--primary);
+    }
+    .team-item-info { min-width: 0; }
+    .team-item-code {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .team-item.active .team-item-code { color: var(--primary-2); }
+    .team-item-school {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .team-item-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .team-item-score {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+    .team-status-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .dot-ok { background: var(--ok); }
+    .dot-warn { background: #d97706; }
+    .dot-reviewed { background: var(--primary); }
+
+    /* Center + Right Report Canvas Area */
+    .report-main-wrap {
+      flex: 1;
+      min-width: 0;
+      padding: 24px 32px 72px;
+    }
+    .report-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* Compact Team Switcher shown in Header when Left Rail is Collapsed */
+    .collapsed-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      box-shadow: var(--shadow-1);
+    }
+    .collapsed-switcher button {
+      border: none;
+      background: transparent;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--ink-2);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .collapsed-switcher button:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--primary);
+    }
+    .collapsed-switcher button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .collapsed-switcher .divider {
+      width: 1px;
+      height: 16px;
+      background: var(--line);
+    }
+
+    /* 4-Column Meta Strip (Preserved from Loved Preview Page!) */
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+    .meta-cell {
+      padding: 15px 22px;
+      border-right: 1px solid var(--line-2);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+    .meta-cell:last-child { border-right: none; }
+    .meta-cell.score-cell {
+      background: linear-gradient(135deg, #f4f7ff, #ffffff 72%);
+    }
+    .meta-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta-score-line {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .meta-score-big {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--primary-2);
+      letter-spacing: -0.02em;
+    }
+    .meta-score-max {
+      font-size: 13px;
+      color: var(--faint);
+    }
+    .meta-diff-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-2);
+    }
+
+    /* Report Body Grid: Single Paper Card + Bare-Rail Right TOC/Console */
+    .report-body-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 216px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* THE HERO PAPER CARD */
+    .doc-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+      padding: 36px 40px 44px;
+      position: relative;
+      transition: border-color 200ms, box-shadow 200ms;
+    }
+    .doc-card.review-active {
+      border-color: #c7d6fa;
+      box-shadow: 0 2px 12px rgba(43, 84, 217, 0.06), var(--shadow-1);
+    }
+
+    .doc-header {
+      margin-bottom: 26px;
+    }
+    .doc-title {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+    .doc-meta-line {
+      font-size: 13px;
+      color: var(--doc-ink);
+      line-height: 1.8;
+    }
+    .doc-meta-line strong { font-weight: 600; color: var(--ink); }
+    .doc-meta-line span.gap { margin-right: 16px; display: inline-block; }
+
+    /* Report Sections */
+    .doc-section {
+      margin-top: 28px;
+      scroll-margin-top: 76px;
+    }
+    .doc-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .doc-sec-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .doc-sec-head h2 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .sec-mod-tag {
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-2);
+    }
+    .sec-edit-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      height: 27px;
+      padding: 0 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 140ms;
+    }
+    .sec-edit-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .sec-edit-btn.active-done {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .sec-edit-btn.active-done:hover {
+      background: var(--primary-2);
+      color: #fff;
+    }
+
+    /* Section 1 Table (Exact 7 Columns!) */
+    .doc-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--doc-ink);
+      table-layout: fixed;
+    }
+    .doc-table th {
+      background: var(--surface-subtle);
+      border: 1px solid #e8eaee;
+      padding: 8px 9px;
+      font-weight: 600;
+      color: var(--ink-2);
+      text-align: left;
+    }
+    .doc-table td {
+      border: 1px solid #e8eaee;
+      padding: 8px 9px;
+      vertical-align: top;
+      word-break: break-word;
+      position: relative;
+    }
+    .doc-table tbody tr:nth-child(2n) td {
+      background: #fcfcfd;
+    }
+    .doc-table th.num, .doc-table td.num { text-align: center; }
+
+    /* Interactive Cell Styling in Section 1 Edit Mode */
+    .editable-text-cell {
+      cursor: pointer;
+      transition: background 130ms ease, box-shadow 130ms ease;
+    }
+    .editable-text-cell:hover {
+      background: #f0f5ff !important;
+    }
+    .editable-text-cell.pop-target {
+      background: var(--primary-soft) !important;
+      box-shadow: inset 0 0 0 1.5px var(--primary);
+    }
+    .cell-pencil {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 4px;
+      vertical-align: -2px;
+      color: var(--faint);
+      opacity: 0.45;
+      transition: opacity 130ms, color 130ms;
+    }
+    .editable-text-cell:hover .cell-pencil,
+    .editable-text-cell.pop-target .cell-pencil {
+      opacity: 1;
+      color: var(--primary);
+    }
+    .cell-pencil.changed {
+      opacity: 0.95;
+      color: var(--primary);
+    }
+    .cell-mod-dot {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    /* Inline Score & Grade Inputs */
+    .inline-score-input {
+      width: 44px;
+      height: 27px;
+      text-align: center;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      font-size: 12.5px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 130ms, box-shadow 130ms;
+    }
+    .inline-score-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .inline-score-input.changed {
+      border-color: var(--primary);
+      color: var(--primary-2);
+      background: #f8faff;
+    }
+    .inline-grade-select {
+      height: 27px;
+      padding: 0 4px;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+    .inline-grade-select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .inline-grade-select.changed {
+      border-color: var(--primary);
+      color: var(--primary-2);
+      font-weight: 600;
+    }
+    .orig-hint {
+      display: block;
+      font-size: 11px;
+      color: var(--faint);
+      line-height: 1.3;
+      margin-top: 2px;
+    }
+    .score-range-tooltip {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 4px);
+      transform: translateX(-50%);
+      z-index: 35;
+      background: #14171c;
+      color: #fff;
+      font-size: 11.5px;
+      white-space: nowrap;
+      padding: 4px 9px;
+      border-radius: 6px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+      pointer-events: none;
+    }
+
+    /* Section 2 Summary Table */
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .summary-table th, .summary-table td {
+      border: 1px solid #e8eaee;
+      padding: 8px 12px;
+    }
+    .summary-table th {
+      background: var(--surface-subtle);
+      font-weight: 600;
+      color: var(--ink-2);
+      text-align: left;
+    }
+    .summary-table th.num, .summary-table td.num {
+      text-align: right;
+      width: 120px;
+    }
+    .summary-table tr.total-row td {
+      font-weight: 700;
+      background: #fafbff;
+      color: var(--ink);
+    }
+    .score-changed-val {
+      color: var(--primary-2);
+      font-weight: 700;
+    }
+    .delta-chip {
+      display: inline-block;
+      margin-left: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--primary-2);
+      background: var(--primary-soft);
+      padding: 0 5px;
+      border-radius: 4px;
+    }
+
+    /* Sections 3-7 Text Read & Inline Edit */
+    .doc-prose {
+      font-size: 13.5px;
+      line-height: 1.85;
+      color: var(--doc-ink);
+      white-space: pre-wrap;
+      margin: 0;
+    }
+    .doc-prose-editable {
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: -8px -10px;
+      transition: background 140ms;
+    }
+    .doc-prose-editable:hover {
+      background: var(--surface-hover);
+      cursor: pointer;
+    }
+    .prose-editor-wrap {
+      border: 1.5px solid var(--primary);
+      border-radius: 9px;
+      background: #fff;
+      box-shadow: 0 0 0 3px var(--primary-ring);
+      overflow: hidden;
+    }
+    .prose-textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      overflow: hidden;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.85;
+      color: var(--doc-ink);
+      background: #fff;
+      display: block;
+    }
+    .prose-editor-bar {
+      padding: 8px 12px;
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--line-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .ai-diff-box {
+      margin: 0 12px 10px;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    /* ==================== Mode 2 Anchored Floating Popover ==================== */
+    .cell-popover {
+      position: absolute;
+      z-index: 45;
+      width: 392px;
+      max-width: calc(100% - 24px);
+      background: var(--surface);
+      border: 1.5px solid var(--primary);
+      border-radius: 11px;
+      box-shadow: var(--shadow-pop);
+      overflow: hidden;
+      animation: popIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(4px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pop-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-subtle);
+    }
+    .pop-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pop-body { padding: 12px 14px; }
+    .pop-ta {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--ink);
+      background: #fff;
+      resize: none;
+      outline: none;
+      max-height: 180px;
+      display: block;
+    }
+    .pop-ta:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .pop-ai-ref {
+      margin-top: 9px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .pop-foot {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .link-btn {
+      border: none;
+      background: none;
+      padding: 0;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .link-btn:hover { color: var(--primary); text-decoration: underline; }
+    .link-btn.primary { color: var(--primary); font-weight: 500; }
+
+    /* ==================== Right Bare-Rail TOC & Review Console (Option A!) ==================== */
+    .right-rail {
+      position: sticky;
+      top: calc(var(--topbar-h) + 22px);
+      padding-left: 4px;
+    }
+    .toc-heading {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      margin: 0 0 10px 13px;
+    }
+    .bare-toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-left: 1px solid #dfe3e8;
+    }
+    .bare-toc li {
+      position: relative;
+    }
+    .bare-toc a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px 6px 13px;
+      margin-left: -1px;
+      border-left: 2px solid transparent;
+      font-size: 12.5px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 130ms, border-color 130ms;
+      line-height: 1.45;
+    }
+    .bare-toc a:hover {
+      color: var(--ink);
+    }
+    .bare-toc a.active {
+      border-left-color: var(--primary);
+      color: var(--primary-2);
+      font-weight: 600;
+    }
+    .toc-mod-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+      flex-shrink: 0;
+    }
+
+    /* Seamless Review Console attached under Bare TOC ONLY in Review Mode */
+    .review-console {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid #dfe3e8;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: fadeSlide 180ms ease;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .console-score-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .console-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .console-score {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .console-summary-text {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .console-field label {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .console-input {
+      width: 100%;
+      border: 1px solid #d7dce3;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 130ms, background 130ms;
+    }
+    .console-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .console-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .console-sub-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* ==================== Toast & Unsaved Guard Modal ==================== */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #14171c;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms, transform 180ms;
+      z-index: 80;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(2px);
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box {
+      width: 400px;
+      max-width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-pop);
+      padding: 22px 24px;
+    }
+    .modal-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+    .modal-desc { margin: 0 0 18px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+    /* Responsive adjustments */
+    @media (max-width: 1200px) {
+      .report-main-wrap { padding: 20px 20px 64px; }
+      .doc-card { padding: 26px 24px 36px; }
+      .report-body-grid { grid-template-columns: minmax(0, 1fr) 190px; gap: 20px; }
+    }
+    @media (max-width: 980px) {
+      .report-body-grid { grid-template-columns: minmax(0, 1fr); }
+      .right-rail { position: static; margin-top: 12px; }
+      .meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== GLOBAL 56px TOP NAVIGATION BAR ==================== -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="nav-brand">
+        <div class="brand-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="9" y1="13" x2="15" y2="13"/>
+            <line x1="9" y1="17" x2="13" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">评阅台</div>
+          <div class="brand-sub">技术报告批改</div>
+        </div>
+      </div>
+
+      <!-- Only 2 real top-level spaces (NO redundant "+ 新建批次"!) -->
+      <nav class="top-nav">
+        <button class="top-nav-item" data-route="batches" id="top-nav-batches">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          批次
+        </button>
+        <button class="top-nav-item" data-route="rubrics" id="top-nav-rubrics">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          评分细则
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <span class="proto-badge">前端视觉原型 · 点击各处体验交互</span>
+      <button class="btn-ghost" id="btn-logout">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        退出
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== VIEW 1: BATCHES OVERVIEW (Full-Width, No 224px Blank Sidebar!) ==================== -->
+  <main id="view-batches" class="std-page hidden">
+    <div class="page-head">
+      <div>
+        <div class="breadcrumb"><span class="curr">工作台</span></div>
+        <h1 class="page-title">批次</h1>
+        <p class="page-sub">每一批材料从上传、确认到出分，都在这张表里。去掉常驻侧栏后，横宽更充裕。</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" onclick="showToast('已刷新批次状态')">刷新</button>
+        <button class="btn btn-primary" onclick="showToast('此处打开「新建批次」流程（不再与侧栏重复）')">+ 新建批次</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="card stat-card"><div class="stat-label">批次总数</div><div class="stat-val mono">9</div><div class="stat-desc">含试改与正式批次</div></div>
+      <div class="card stat-card"><div class="stat-label">批改中</div><div class="stat-val mono">0</div><div class="stat-desc">当前没有运行中的批次</div></div>
+      <div class="card stat-card"><div class="stat-label">待确认</div><div class="stat-val mono">1</div><div class="stat-desc">识别完成、等人核对</div></div>
+      <div class="card stat-card"><div class="stat-label">需人工处理</div><div class="stat-val mono">2 <span style="font-size:13px;font-weight:400;color:var(--muted)">队</span></div><div class="stat-desc">建议重点复核</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-toolbar">
+        <div style="font-size:13.5px;font-weight:600;color:var(--ink)">全部批次 <span class="mono" style="font-weight:400;color:var(--muted);margin-left:4px">3</span></div>
+        <div style="font-size:12px;color:var(--faint)">整行点击即可进入队列看板 · 悬停已完成批次可快捷导出</div>
+      </div>
+      <div class="list-table-wrap">
+        <table class="list-table">
+          <thead>
+            <tr>
+              <th>批次</th>
+              <th>状态</th>
+              <th>进度</th>
+              <th>需人工</th>
+              <th>更新时间</th>
+              <th style="text-align:right;width:210px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="clickable-row" onclick="showToast('进入待确认批次核对页（识别名单与报告清单）')">
+              <td>
+                <div class="row-main-title">2026 决赛初审 · 第二批材料</div>
+                <div class="mono" style="font-size:12px;color:var(--faint)">b20261216-02 · 18 支队伍待确认</div>
+              </td>
+              <td><span class="pill pill-warn"><span class="pill-dot"></span>待确认</span></td>
+              <td><span style="font-size:12.5px;color:var(--muted)">清单识别完成</span></td>
+              <td style="color:var(--faint)">—</td>
+              <td style="color:var(--muted)">10 分钟前</td>
+              <td>
+                <div class="row-end-cell">
+                  <span class="row-action-cta">去核对 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+                </div>
+              </td>
+            </tr>
+            <tr class="clickable-row" onclick="navigateTo('queue')">
+              <td>
+                <div class="row-main-title">国际赛道-逆向工程与创新设计（演示批次）</div>
+                <div class="mono" style="font-size:12px;color:var(--faint)">b20261216-01 · 6 支队伍</div>
+              </td>
+              <td><span class="pill pill-ok"><span class="pill-dot"></span>已完成</span></td>
+              <td><span class="progress-bar"><span class="progress-fill" style="width:100%"></span></span><span class="mono">6 / 6</span></td>
+              <td><span class="pill pill-warn">2 队</span></td>
+              <td style="color:var(--muted)">刚刚</td>
+              <td>
+                <div class="row-end-cell">
+                  <div class="row-hover-actions">
+                    <button class="row-quick-btn" onclick="event.stopPropagation(); showToast('正在导出 b20261216-01 汇总表 Excel')" title="直接导出汇总表">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      汇总表
+                    </button>
+                    <button class="row-quick-btn" onclick="event.stopPropagation(); showToast('正在打包下载 b20261216-01 全部 PDF')" title="直接打包下载全部报告">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      PDF包
+                    </button>
+                  </div>
+                  <span class="row-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </div>
+              </td>
+            </tr>
+            <tr class="clickable-row" onclick="navigateTo('queue')">
+              <td>
+                <div class="row-main-title">P5_大批量15队</div>
+                <div class="mono" style="font-size:12px;color:var(--faint)">b20261208-02 · 国际赛道 · 逆向工程与创新设计</div>
+              </td>
+              <td><span class="pill pill-ok"><span class="pill-dot"></span>已完成</span></td>
+              <td><span class="progress-bar"><span class="progress-fill" style="width:100%"></span></span><span class="mono">15 / 15</span></td>
+              <td style="color:var(--faint)">—</td>
+              <td style="color:var(--muted)">8 天前</td>
+              <td>
+                <div class="row-end-cell">
+                  <div class="row-hover-actions">
+                    <button class="row-quick-btn" onclick="event.stopPropagation(); showToast('正在导出 b20261208-02 汇总表 Excel')">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      汇总表
+                    </button>
+                    <button class="row-quick-btn" onclick="event.stopPropagation(); showToast('正在打包下载 b20261208-02 全部 PDF')">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      PDF包
+                    </button>
+                  </div>
+                  <span class="row-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== VIEW 2: RUBRICS (Full-Width, Zero Horizontal Scrollbar!) ==================== -->
+  <main id="view-rubrics" class="std-page hidden">
+    <div class="page-head">
+      <div>
+        <div class="breadcrumb"><span class="curr">评分标准</span></div>
+        <h1 class="page-title">评分细则</h1>
+        <p class="page-sub">释放 224px 侧栏宽度后，评分细则表完整展开，不再出现底部横向滚动条。</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" onclick="showToast('已刷新细则列表')">刷新</button>
+        <button class="btn btn-primary" onclick="showToast('打开上传细则 PDF 面板')">上传细则 PDF</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="card stat-card"><div class="stat-label">细则总数</div><div class="stat-val mono">1</div><div class="stat-desc">系统自带 + 上传</div></div>
+      <div class="card stat-card"><div class="stat-label">已启用</div><div class="stat-val mono">1</div><div class="stat-desc">可被新建批次选用</div></div>
+      <div class="card stat-card"><div class="stat-label">待确认</div><div class="stat-val mono">0</div><div class="stat-desc">待确认，暂不能选用</div></div>
+      <div class="card stat-card"><div class="stat-label">已停用</div><div class="stat-val mono">0</div><div class="stat-desc">历史批次仍可查看</div></div>
+    </div>
+
+    <div class="card">
+      <div class="list-table-wrap">
+        <table class="list-table">
+          <thead>
+            <tr>
+              <th>细则</th>
+              <th>状态</th>
+              <th>总分</th>
+              <th>核对</th>
+              <th>已开启的自动核对</th>
+              <th>用于批次</th>
+              <th>更新时间</th>
+              <th style="text-align:right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><div style="font-weight:600">默认规则</div><div style="font-size:12px;color:var(--faint)">系统自带</div></td>
+              <td><span class="pill pill-ok"><span class="pill-dot"></span>已启用</span></td>
+              <td class="mono" style="font-weight:600">100</td>
+              <td><span class="pill pill-ok"><span class="pill-dot"></span>无误</span></td>
+              <td style="font-size:12.5px;color:var(--ink-2)">正文字数 ≥ 4000 (D2) · 正文仿宋 14pt (D1)</td>
+              <td class="mono">9</td>
+              <td style="color:var(--muted)">1 小时前</td>
+              <td style="text-align:right"><button class="btn btn-sm" onclick="showToast('查看评分细则详情')">查看</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== VIEW 3: BATCH QUEUE BOARD ==================== -->
+  <main id="view-queue" class="std-page hidden">
+    <div class="page-head">
+      <div>
+        <div class="breadcrumb">
+          <button onclick="navigateTo('batches')">批次</button>
+          <span class="sep">/</span>
+          <span class="curr">国际赛道-逆向工程与创新设计（b20261216-01）</span>
+        </div>
+        <div class="page-title-row">
+          <h1 class="page-title">队列看板</h1>
+          <span class="pill pill-ok"><span class="pill-dot"></span>已完成</span>
+        </div>
+        <p class="page-sub">点击任意队伍进入报告页，可在报告页左侧直接连续切换本批次全部队伍。</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" onclick="showToast('正在导出汇总表 Excel')">导出汇总表</button>
+        <button class="btn btn-primary" onclick="showToast('正在打包下载全部 PDF 报告')">打包下载</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-toolbar">
+        <div class="seg-tabs" id="queue-filter-tabs">
+          <button class="seg-tab active" data-qfilter="all">全部 6</button>
+          <button class="seg-tab" data-qfilter="warn">需人工 2</button>
+          <button class="seg-tab" data-qfilter="reviewed">已人工复核</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:12px;color:var(--faint)">点击整行查看 / 复核报告</span>
+          <input id="queue-search" class="toolbar-search" type="text" placeholder="搜队号、学校或作品名…" />
+        </div>
+      </div>
+      <div class="list-table-wrap">
+        <table class="list-table">
+          <thead>
+            <tr>
+              <th style="width:86px">队号</th>
+              <th style="width:150px">参赛单位</th>
+              <th>作品名称</th>
+              <th style="width:126px">状态</th>
+              <th style="width:110px">总分</th>
+              <th style="text-align:right;width:110px"></th>
+            </tr>
+          </thead>
+          <tbody id="queue-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== VIEW 4: REPORT PREVIEW + IN-PLACE SECTION REVIEW ==================== -->
+  <div id="view-report" class="report-shell">
+    <!-- Fixed Left-Edge Handle shown whenever Left Rail is collapsed (never lost on scroll!) -->
+    <button id="rail-reopen-tab" class="rail-reopen-tab hidden" title="展开同批次队伍列表">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+      <span>队伍</span>
+    </button>
+
+    <!-- Left Collapsible Team Switcher (Appears ONLY on Report Page!) -->
+    <aside id="team-rail" class="team-rail">
+      <div class="team-rail-head">
+        <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink-2);padding-left:4px;">
+          <span>本批次队伍</span>
+          <span class="mono" style="font-size:11.5px;font-weight:500;color:var(--muted);background:var(--canvas);padding:1px 6px;border-radius:999px;">6</span>
+        </div>
+        <button class="icon-btn" id="btn-collapse-rail" title="收起队伍侧栏，扩大报告视野">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 9 12 12 15 15"/></svg>
+        </button>
+      </div>
+
+      <div class="team-rail-filters">
+        <input id="rail-search" class="mini-search" type="text" placeholder="搜队号或学校…" />
+        <div class="filter-pills">
+          <button class="filter-pill active" data-filter="all">全部 6</button>
+          <button class="filter-pill" data-filter="warn">需人工 2</button>
+          <button class="filter-pill" data-filter="reviewed">已复核</button>
+        </div>
+      </div>
+
+      <div id="team-list" class="team-list"></div>
+    </aside>
+
+    <!-- Report Center Canvas + Right Bare-Rail TOC -->
+    <div class="report-main-wrap">
+      <div class="report-inner">
+        <!-- Page Header -->
+        <div class="page-head">
+          <div>
+            <div class="breadcrumb">
+              <button onclick="requestNavigate('batches')">批次</button>
+              <span class="sep">/</span>
+              <button onclick="requestNavigate('queue')">b20261216-01</button>
+              <span class="sep">/</span>
+              <span class="curr" id="crumb-team">D003 福州大学</span>
+            </div>
+            <div class="page-title-row">
+              <!-- Compact Prev/Next Switcher shown when Left Rail is collapsed -->
+              <div id="collapsed-switcher" class="collapsed-switcher hidden">
+                <button id="btn-prev-team" title="上一队">‹</button>
+                <span class="divider"></span>
+                <button id="btn-expand-rail" title="点击也可展开左侧队伍列表">
+                  <span id="collapsed-team-pos" class="mono">3/6</span>
+                </button>
+                <span class="divider"></span>
+                <button id="btn-next-team" title="下一队">›</button>
+              </div>
+              <h1 class="page-title" id="report-team-title">D003 福州大学</h1>
+              <span id="report-status-pill" class="pill pill-ok"><span class="pill-dot"></span>已完成</span>
+            </div>
+            <p class="page-sub" id="report-subtitle">评分报告在线预览 · 点击「人工复核」可在当前报告纸面上按章节原地修改</p>
+          </div>
+
+          <div class="head-actions" id="report-head-actions">
+            <!-- Dynamically rendered based on Preview vs Review mode -->
+          </div>
+        </div>
+
+        <!-- 4-Column Meta Strip (Preserved from Preview Page!) -->
+        <div class="meta-strip">
+          <div class="meta-cell score-cell">
+            <div class="meta-label">总分</div>
+            <div class="meta-score-line">
+              <span class="meta-score-big mono" id="meta-total">85</span>
+              <span class="meta-score-max mono">/ 100</span>
+              <span class="meta-diff-pill mono hidden" id="meta-diff"></span>
+            </div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-label">自动核对</div>
+            <div><span class="pill pill-ok" id="meta-check">通过</span></div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-label">字体字号</div>
+            <div><span class="pill pill-ok" id="meta-font">符合</span></div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-label">耗时</div>
+            <div style="font-size:17px;font-weight:700" id="meta-time">59 秒</div>
+          </div>
+        </div>
+
+        <!-- Main Body Grid: Single Hero Paper Card + Bare-Rail Right TOC/Console -->
+        <div class="report-body-grid">
+          <!-- HERO WHITE PAPER CARD -->
+          <article id="doc-card" class="doc-card">
+            <div class="doc-header">
+              <h1 class="doc-title">《技术报告》评分报告</h1>
+              <div class="doc-meta-line" id="doc-meta-line"></div>
+            </div>
+
+            <!-- Section 1: Secondary Indicator Table -->
+            <section id="sec-1" class="doc-section">
+              <div class="doc-sec-head">
+                <div class="doc-sec-title-wrap">
+                  <h2>一、二级指标评分明细表</h2>
+                  <span id="sec1-mod-tag" class="sec-mod-tag hidden"></span>
+                </div>
+                <div id="sec1-head-ctrl"></div>
+              </div>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <colgroup>
+                    <col style="width: 102px;" />
+                    <col style="width: 44px;" />
+                    <col style="width: 60px;" />
+                    <col style="width: 58px;" />
+                    <col style="width: 35%;" />
+                    <col style="width: 34%;" />
+                    <col style="width: 31%;" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>二级指标</th>
+                      <th class="num">满分</th>
+                      <th class="num">得分</th>
+                      <th class="num">档位</th>
+                      <th>核心依据</th>
+                      <th>主要扣分点</th>
+                      <th>改进建议</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sec1-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- Section 2: Auto-calculated Live Score Summary -->
+            <section id="sec-2" class="doc-section">
+              <div class="doc-sec-head">
+                <div class="doc-sec-title-wrap">
+                  <h2>二、分数汇总</h2>
+                  <span id="sec2-live-tag" class="sec-mod-tag hidden">随第一节实时重算</span>
+                </div>
+              </div>
+              <table class="summary-table">
+                <thead>
+                  <tr>
+                    <th>一级指标</th>
+                    <th class="num">满分</th>
+                    <th class="num">得分</th>
+                  </tr>
+                </thead>
+                <tbody id="sec2-tbody"></tbody>
+              </table>
+            </section>
+
+            <!-- Sections 3 to 7: Text Sections (In-Place Block Edit) -->
+            <div id="text-sections-container"></div>
+
+            <!-- Anchored Floating Popover (Mode 2) for Section 1 Text Cells -->
+            <div id="cell-popover" class="cell-popover hidden">
+              <div class="pop-head">
+                <span id="pop-title" class="pop-title"></span>
+                <span id="pop-count" class="mono" style="font-size:11.5px;color:var(--muted)">0/150</span>
+              </div>
+              <div class="pop-body">
+                <textarea id="pop-ta" class="pop-ta" rows="3" maxlength="150"></textarea>
+                <div id="pop-ai-ref" class="pop-ai-ref hidden">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                    <span style="font-weight:600;color:var(--ink-2)">AI 原判内容</span>
+                    <button type="button" class="link-btn primary" id="pop-restore-inline">一键还原</button>
+                  </div>
+                  <div id="pop-ai-text"></div>
+                </div>
+                <div class="pop-foot">
+                  <div style="display:flex;gap:12px;align-items:center;">
+                    <button type="button" class="link-btn" id="pop-toggle-ai">对照 AI 原文</button>
+                    <button type="button" class="link-btn primary hidden" id="pop-restore-btn">恢复原判</button>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-xs" id="pop-cancel">取消</button>
+                    <button type="button" class="btn btn-xs btn-primary" id="pop-confirm">确定</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- RIGHT BARE-RAIL TOC + SEAMLESS REVIEW CONSOLE (Option A!) -->
+          <aside class="right-rail">
+            <div class="toc-heading">本页目录</div>
+            <ul class="bare-toc" id="bare-toc">
+              <li><a href="#sec-1" data-sec="sec-1" class="active"><span>一、二级指标评分明细表</span><span class="toc-mod-dot hidden" data-toc-dot="sec-1"></span></a></li>
+              <li><a href="#sec-2" data-sec="sec-2"><span>二、分数汇总</span><span class="toc-mod-dot hidden" data-toc-dot="sec-2"></span></a></li>
+              <li><a href="#sec-3" data-sec="sec-3"><span>三、主要优点</span><span class="toc-mod-dot hidden" data-toc-dot="sec-3"></span></a></li>
+              <li><a href="#sec-4" data-sec="sec-4"><span>四、关键扣分点</span><span class="toc-mod-dot hidden" data-toc-dot="sec-4"></span></a></li>
+              <li><a href="#sec-5" data-sec="sec-5"><span>五、改进建议</span><span class="toc-mod-dot hidden" data-toc-dot="sec-5"></span></a></li>
+              <li><a href="#sec-6" data-sec="sec-6"><span>六、总体评价</span><span class="toc-mod-dot hidden" data-toc-dot="sec-6"></span></a></li>
+              <li><a href="#sec-7" data-sec="sec-7"><span>七、最终结论</span><span class="toc-mod-dot hidden" data-toc-dot="sec-7"></span></a></li>
+            </ul>
+
+            <!-- Shown ONLY in Review Mode — blends naturally on canvas below bare TOC! -->
+            <div id="review-console" class="review-console hidden">
+              <div class="console-score-row">
+                <span class="console-label">人工复核</span>
+                <span class="console-score mono" id="console-score-val">85 <span style="font-size:12px;font-weight:400;color:var(--muted)">/ 100</span></span>
+              </div>
+              <div class="console-summary-text" id="console-summary">
+                尚未修改 · 点击左侧任意章节标题旁的「编辑」即可就地修改。
+              </div>
+
+              <div class="console-field">
+                <label for="input-reviewer">复核人（选填，写入表头）</label>
+                <input id="input-reviewer" class="console-input" type="text" maxlength="50" placeholder="如：张老师" />
+              </div>
+              <div class="console-field">
+                <label for="input-note">复核说明（选填，仅留档）</label>
+                <input id="input-note" class="console-input" type="text" maxlength="200" placeholder="如：复核 A2 精度依据" />
+              </div>
+
+              <div class="console-actions">
+                <button class="btn btn-primary" id="btn-save-review" style="width:100%">保存复核并更新 PDF</button>
+                <div class="console-sub-actions">
+                  <button class="btn-ghost" id="btn-restore-all" style="font-size:12px;padding:4px 6px;">恢复 AI 原判</button>
+                  <button class="btn-ghost btn-danger-ghost" id="btn-discard-review" style="font-size:12px;padding:4px 6px;">退出复核</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Unsaved Changes Confirmation Modal -->
+  <div id="guard-modal" class="modal-mask">
+    <div class="modal-box">
+      <h3 class="modal-title">当前有未保存的复核草稿</h3>
+      <p class="modal-desc" id="guard-desc">你修改了当前队伍的评分或评语，尚未点击「保存复核」。离开将丢失这些未保存的改动。</p>
+      <div class="modal-actions">
+        <button class="btn btn-sm" id="guard-stay">留在当前页</button>
+        <button class="btn btn-sm btn-danger-ghost" id="guard-discard">放弃改动并离开</button>
+        <button class="btn btn-sm btn-primary" id="guard-save">保存后离开</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ==================== REALISTIC SAMPLE DATA (Featuring Authentic D003 Fuzhou Univ.) ==================== */
+    const DIMENSIONS = [
+      { key: 'A', name: 'A 技术方案', max: 40 },
+      { key: 'B', name: 'B 创新性', max: 30 },
+      { key: 'C', name: 'C 应用价值', max: 10 },
+      { key: 'D', name: 'D 撰写文本质量与规范', max: 20 }
+    ];
+
+    const FIELD_NAMES = {
+      basis: '核心依据',
+      deduction: '主要扣分点',
+      suggestion: '改进建议'
+    };
+
+    const TEXT_SECTIONS_META = [
+      { key: 's3', id: 'sec-3', title: '三、主要优点' },
+      { key: 's4', id: 'sec-4', title: '四、关键扣分点' },
+      { key: 's5', id: 'sec-5', title: '五、改进建议' },
+      { key: 's6', id: 'sec-6', title: '六、总体评价' },
+      { key: 's7', id: 'sec-7', title: '七、最终结论', isConclusion: true }
+    ];
+
+    function makeD003Data() {
+      return {
+        id: 'D003',
+        school: '福州大学',
+        title: '基于逆向工程的肱骨可降解支撑接骨板创新设计',
+        date: '2026-12-16',
+        status: 'done', // 'done' | 'warn' | 'reviewed'
+        reviewer: '',
+        reviewDate: '',
+        check: '通过',
+        font: '符合',
+        elapsed: '59 秒',
+        indicators: [
+          { id: 'A1', dim: 'A', name: '数据采集与质量', max: 12, score: 11, grade: '优', range: '优 10–12 · 良 8–9 · 中 6–7', basis: '2.2(1) Xtop XTOM蓝光、±0.02mm、点距0.021–0.05mm、12组点云标志点拼接；图3/4设备与扫描照片、图5点云、图6网格', deduction: '未说明高反光、深孔等难点处理；无拼接精度量化', suggestion: '补难点应对措施与拼接误差实测值' },
+          { id: 'A2', dim: 'A', name: '模型重构准确性', max: 14, score: 12, grade: '优', range: '优 12–14 · 良 9–11 · 中 7–8', basis: '2.2(3) 轮廓线探测→曲面片→格栅→NURBS拟合导出STEP；图7曲面、图8偏差色谱大部绿色', deduction: '精度口径不一：2.3节±0.1mm、创新点≤0.01mm、图8色标上限0.168mm', suggestion: '统一精度表述并报出最大/平均偏差' },
+          { id: 'A3', dim: 'A', name: '流程完整性', max: 10, score: 9, grade: '优', range: '优 9–10 · 良 7–8 · 中 5–6', basis: '2.1与图2六环节闭环（采集→处理→建模→创新设计→仿真→3D打印）', deduction: '制造规划仅一句文字；仿真环节设置描述薄', suggestion: '展开切片参数、打印工艺与后处理' },
+          { id: 'A4', dim: 'A', name: '仿真验证质量', max: 4, score: 3, grade: '良', range: '优 4 · 良 3 · 中 2', basis: '2.2(6) 载荷150–300N、远端固定、评价指标；图20载荷方向、图21/22应力云图', deduction: '核心证据缺失：无网格划分、无材料属性赋值、无应力/位移数值与对比', suggestion: '补网格、材料参数表与对比数值' },
+          { id: 'B1', dim: 'B', name: '设计优化与再创新', max: 20, score: 16, grade: '优', range: '优 16–20 · 良 12–15 · 中 8–11', basis: '2.2(4) 全局方程式代数链：W=0.5Req+6、U=(L-Gap-20)/6、IIF曲率补偿1.10；血供槽线接触、PLLA/HA、负泊松螺钉', deduction: '无减重/效率等提升定量数据；负泊松螺钉未在本项目模型验证', suggestion: '补优化前后性能量化对比' },
+          { id: 'B2', dim: 'B', name: '创新验证与支撑', max: 10, score: 6, grade: '良', range: '优 8–10 · 良 6–7 · 中 4–5', basis: '图8色谱验证重构精度；图20-22单向静力学云图；图14降解曲线属文献引用', deduction: '核心证据缺失：负泊松螺钉创新点无任何仿真或理论数据；参数化板无对比', suggestion: '增螺钉拉拔仿真与两版板对比表' },
+          { id: 'C1', dim: 'C', name: '需求契合度', max: 5, score: 5, grade: '优', range: '优 5 · 良 4 · 中 3', basis: '1.2市场数据（300亿元、增速12%/25%）；第四章三类真实临床场景与痛点具体', deduction: '“贴服度100%”效果缺测量支撑', suggestion: '用实测间隙值替换“100%”表述' },
+          { id: 'C2', dim: 'C', name: '推广价值与效益', max: 5, score: 5, grade: '优', range: '优 5 · 良 4 · 中 3', basis: '5.1五条推广路径（临床联合、设备捆绑、数字化服务、学术、注册）；5.2单例2000元、年收入450万元', deduction: '450万元测算过程与假设未列出', suggestion: '补测算公式与假设条件' },
+          { id: 'D1', dim: 'D', name: '格式规范', max: 10, score: 9, grade: '优', range: '优 9–10 · 良 7–8 · 中 5–6', basis: '工具核验font pass（仿宋14.1pt，覆盖率0.981）；图1-24均有编号与图题；参考文献含英文文献[2]', deduction: '参考文献仅2条且著录符号不统一；附件重复正文图号', suggestion: '增补文献并统一GB/T 7714著录' },
+          { id: 'D2', dim: 'D', name: '内容完整性', max: 10, score: 9, grade: '优', range: '优 9–10 · 良 7–8 · 中 5–6', basis: '正文5541字（第19-342行），七章齐全，语言通顺', deduction: '正文标题“腿部肱骨”部位错误；目录章名与正文不一致；残留“$7$”符号', suggestion: '校订标题与目录，清理公式残留' }
+        ],
+        texts: {
+          s3: '1. 扫描方案具体：设备型号、±0.02mm精度、点距、12组拼接策略齐备，附设备与扫描过程照片（图3、图4）。\n2. 参数化程度高：以周长、曲率、跨度为输入，构建宽度、孔距与曲率补偿代数链及IIF判定（2.2(4)）。\n3. 图证真实完整：点云、网格、曲面、偏差色谱、参数化模型、3D打印装配实体（图5–23）链条闭合。\n4. 应用场景落地：三类临床场景的痛点—方案—效果对应清晰（第四章），商业效益有定量估算。',
+          s4: '1. 仿真证据链不完整：无网格划分与材料属性赋值，图22色标上限3.004e9Pa高于标注屈服力1.2e8Pa，“小于屈服强度60%”无法读数验证。\n2. 创新验证不足：负泊松比螺钉仅有机制描述与图19文献图，无仿真或试验数据；参数化板无优化前后对比数值。\n3. 重构精度口径冲突：±0.1mm（2.3节）、≤0.01mm（创新点1）与图8色标0.168mm互不吻合。\n4. 参考文献仅2条且著录不统一；正文出现“腿部肱骨”笔误及残留“$7$”符号。',
+          s5: '1. 补齐仿真设置（网格尺寸、单元数、PLLA/HA弹性模量与泊松比）并给出最大应力/位移数值表。\n2. 增补参数化板与人工板、负泊松螺钉与常规螺钉的定量对比云图与数据。\n3. 以图8色谱实测统一重构精度指标，明确最大偏差与平均偏差。\n4. 补充5条以上中英文文献，按GB/T 7714统一著录，附件不重复正文图号。',
+          s6: '报告以真实逆向工程流程为主线，扫描—建模—参数化设计—仿真—打印闭环完整，图证充分，参数化控制链具有明确技术含量。主要不足在仿真与创新验证的定量支撑：缺网格与材料设置、缺优化前后对比数据，精度指标前后口径不一；“腿部肱骨”等表述与文献著录反映文本校订不足。整体属完成度较高、创新点清晰、验证证据待补强的作品。',
+          s7: '逐项定档：A1/A2/A3/B1/C1/C2/D1/D2 主要特征具备，定优档；A4、B2 因核心证据（网格与材料设置、创新点验证数据）缺失，定良档。四类一级指标加权汇总后总分 85 分，属良好偏优水平，建议按第五章意见补强定量验证后申报。'
+        }
+      };
+    }
+
+    function cloneTeamVariant(base, overrides) {
+      const t = structuredClone(base);
+      Object.assign(t, overrides);
+      if (overrides.scoreOffset) {
+        t.indicators.forEach((ind, idx) => {
+          if (idx % 2 === 0) {
+            ind.score = Math.max(1, Math.min(ind.max, ind.score + overrides.scoreOffset));
+          }
+        });
+      }
+      return t;
+    }
+
+    const baseD003 = makeD003Data();
+    const AI_ORIGINALS = [
+      cloneTeamVariant(baseD003, { id: 'D001', school: '浙江大学', title: '基于多视角结构光的航空叶片逆向重构与拓扑轻量化', status: 'reviewed', reviewer: '王教授', reviewDate: '2026-12-16', elapsed: '52 秒', scoreOffset: 1 }),
+      cloneTeamVariant(baseD003, { id: 'D002', school: '哈尔滨工业大学', title: '复杂薄壁叶轮高精度扫描与流道气动优化设计', status: 'warn', elapsed: '64 秒', scoreOffset: -2 }),
+      structuredClone(baseD003),
+      cloneTeamVariant(baseD003, { id: 'D004', school: '上海交通大学', title: '面向微创手术器械的仿生柔顺机构逆向创新设计', status: 'done', elapsed: '48 秒', scoreOffset: 1 }),
+      cloneTeamVariant(baseD003, { id: 'D005', school: '华中科技大学', title: '新能源汽车电机端盖逆向建模与散热筋板优化', status: 'warn', elapsed: '71 秒', scoreOffset: -3 }),
+      cloneTeamVariant(baseD003, { id: 'D006', school: '西安交通大学', title: '定制化脊柱融合器点云配准与晶格力学仿真分析', status: 'reviewed', reviewer: '李老师', reviewDate: '2026-12-16', elapsed: '55 秒', scoreOffset: -1 })
+    ];
+
+    // Live saved store (starts equal to AI_ORIGINALS)
+    let SAVED_TEAMS = structuredClone(AI_ORIGINALS);
+
+    /* ==================== APP STATE ==================== */
+    let currentRoute = 'report'; // 'batches' | 'rubrics' | 'queue' | 'report'
+    let currentTeamId = 'D003';
+    let railCollapsed = window.innerWidth < 1340;
+    let railFilter = 'all';
+    let railSearch = '';
+    let queueFilter = 'all';
+    let queueSearch = '';
+
+    // Review mode state (in-place on Report Page!)
+    let isReviewMode = false;
+    let draftTeam = null; // working copy when isReviewMode = true
+    let isSec1Editing = false;
+    let activeTextSec = null; // 's3'..'s7'
+    let activeTextDraft = '';
+    let activePopCell = null; // { indId, field, draft }
+    let pendingNavAction = null;
+
+    /* ==================== HELPERS ==================== */
+    const PENCIL_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getSavedTeam(id) { return SAVED_TEAMS.find(t => t.id === id); }
+    function getAiTeam(id) { return AI_ORIGINALS.find(t => t.id === id); }
+    function getActiveTeam() { return isReviewMode && draftTeam ? draftTeam : getSavedTeam(currentTeamId); }
+
+    function calcTotal(team) {
+      return team.indicators.reduce((s, r) => s + (Number(r.score) || 0), 0);
+    }
+    function calcDimTotal(team, dimKey) {
+      return team.indicators.filter(r => r.dim === dimKey).reduce((s, r) => s + (Number(r.score) || 0), 0);
+    }
+
+    function getDiffStats(team, refTeam) {
+      let indChanged = 0;
+      let cellChanges = 0;
+      const modifiedSections = new Set();
+      team.indicators.forEach((ind, i) => {
+        const ref = refTeam.indicators[i];
+        let rowMod = false;
+        if (ind.score !== ref.score) { rowMod = true; cellChanges++; }
+        if (ind.grade !== ref.grade) { rowMod = true; cellChanges++; }
+        ['basis', 'deduction', 'suggestion'].forEach(f => {
+          if (ind[f] !== ref[f]) { rowMod = true; cellChanges++; }
+        });
+        if (rowMod) {
+          indChanged++;
+          modifiedSections.add('sec-1');
+          if (ind.score !== ref.score) modifiedSections.add('sec-2');
+        }
+      });
+      let textChanged = 0;
+      TEXT_SECTIONS_META.forEach(sec => {
+        if (team.texts[sec.key] !== refTeam.texts[sec.key]) {
+          textChanged++;
+          modifiedSections.add(sec.id);
+        }
+      });
+      return { indChanged, cellChanges, textChanged, modifiedSections, hasAny: indChanged > 0 || textChanged > 0 };
+    }
+
+    function hasUnsavedDraft() {
+      if (!isReviewMode || !draftTeam) return false;
+      const saved = getSavedTeam(currentTeamId);
+      const diff = getDiffStats(draftTeam, saved);
+      const revChanged = (document.getElementById('input-reviewer')?.value.trim() || '') !== (saved.reviewer || '');
+      const noteChanged = (document.getElementById('input-note')?.value.trim() || '') !== '';
+      return diff.hasAny || revChanged || noteChanged;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function autoGrow(el, maxH = 9999) {
+      el.style.height = 'auto';
+      const h = Math.min(el.scrollHeight + 2, maxH);
+      el.style.height = h + 'px';
+      el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
+    }
+
+    /* ==================== NAVIGATION & UNSAVED GUARD ==================== */
+    function requestNavigate(actionFnOrRoute) {
+      if (hasUnsavedDraft()) {
+        pendingNavAction = actionFnOrRoute;
+        document.getElementById('guard-modal').classList.add('open');
+        return;
+      }
+      executeNavAction(actionFnOrRoute);
+    }
+
+    function executeNavAction(actionFnOrRoute) {
+      if (isReviewMode) exitReviewModeSilent();
+      if (typeof actionFnOrRoute === 'function') {
+        actionFnOrRoute();
+      } else {
+        navigateTo(actionFnOrRoute);
+      }
+    }
+
+    function navigateTo(route) {
+      currentRoute = route;
+      ['batches', 'rubrics', 'queue', 'report'].forEach(r => {
+        document.getElementById(`view-${r}`).classList.toggle('hidden', r !== route);
+      });
+      document.getElementById('top-nav-batches').classList.toggle('active', route === 'batches' || route === 'queue' || route === 'report');
+      document.getElementById('top-nav-rubrics').classList.toggle('active', route === 'rubrics');
+
+      if (route === 'queue') renderQueueTable();
+      if (route === 'report') renderReportAll();
+      // Ensure left-edge reopen tab only displays on Report page when collapsed
+      document.getElementById('rail-reopen-tab').classList.toggle('hidden', route !== 'report' || !railCollapsed);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function openTeamReport(teamId) {
+      currentTeamId = teamId;
+      navigateTo('report');
+    }
+
+    /* ==================== QUEUE TABLE RENDER (Full-Row Clickable, Zero Loud Blue Buttons!) ==================== */
+    function renderQueueTable() {
+      const tbody = document.getElementById('queue-tbody');
+      const reviewedCnt = SAVED_TEAMS.filter(t => t.status === 'reviewed').length;
+      const warnCnt = SAVED_TEAMS.filter(t => t.status === 'warn').length;
+      document.querySelector('[data-qfilter="all"]').textContent = `全部 ${SAVED_TEAMS.length}`;
+      document.querySelector('[data-qfilter="warn"]').textContent = `需人工 ${warnCnt}`;
+      document.querySelector('[data-qfilter="reviewed"]').textContent = `已人工复核 ${reviewedCnt}`;
+
+      const filtered = SAVED_TEAMS.filter(t => {
+        if (queueFilter === 'warn' && t.status !== 'warn') return false;
+        if (queueFilter === 'reviewed' && t.status !== 'reviewed') return false;
+        if (queueSearch) {
+          const q = queueSearch.toLowerCase();
+          if (!t.id.toLowerCase().includes(q) && !t.school.toLowerCase().includes(q) && !t.title.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      tbody.innerHTML = filtered.map(t => {
+        const total = calcTotal(t);
+        const aiTotal = calcTotal(getAiTeam(t.id));
+        const scoreDiff = total !== aiTotal;
+        const pill = t.status === 'reviewed'
+          ? `<span class="pill pill-primary"><span class="pill-dot"></span>已人工复核</span>`
+          : t.status === 'warn'
+            ? `<span class="pill pill-warn"><span class="pill-dot"></span>需人工核对</span>`
+            : `<span class="pill pill-ok"><span class="pill-dot"></span>已出分</span>`;
+        return `
+          <tr class="clickable-row" onclick="openTeamReport('${t.id}')">
+            <td class="mono row-main-title">${t.id}</td>
+            <td style="font-weight:500">${esc(t.school)}</td>
+            <td style="color:var(--ink-2)">${esc(t.title)}</td>
+            <td>${pill}</td>
+            <td class="mono">
+              <span style="font-weight:700;${scoreDiff ? 'color:var(--primary-2)' : ''}">${total}</span>
+              ${scoreDiff ? `<span style="font-size:11.5px;color:var(--faint);margin-left:4px;text-decoration:line-through">${aiTotal}</span>` : ''}
+            </td>
+            <td>
+              <div class="row-end-cell">
+                <button class="row-quick-btn" onclick="event.stopPropagation(); showToast('正在下载 ${t.id} ${esc(t.school)} 评分报告 PDF')" title="直接下载 PDF，无需进入详情页">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  PDF
+                </button>
+                <span class="row-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('') || `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--faint)">当前筛选条件下没有队伍</td></tr>`;
+    }
+
+    /* ==================== LEFT TEAM RAIL RENDER ==================== */
+    function getFilteredTeams() {
+      return SAVED_TEAMS.filter(t => {
+        if (railFilter === 'warn' && t.status !== 'warn') return false;
+        if (railFilter === 'reviewed' && t.status !== 'reviewed') return false;
+        if (railSearch) {
+          const q = railSearch.toLowerCase();
+          if (!t.id.toLowerCase().includes(q) && !t.school.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTeamRail() {
+      const rail = document.getElementById('team-rail');
+      rail.classList.toggle('collapsed', railCollapsed);
+
+      const reopenTab = document.getElementById('rail-reopen-tab');
+      reopenTab.classList.toggle('hidden', currentRoute !== 'report' || !railCollapsed);
+
+      const switcher = document.getElementById('collapsed-switcher');
+      switcher.classList.toggle('hidden', !railCollapsed);
+
+      const idx = SAVED_TEAMS.findIndex(t => t.id === currentTeamId);
+      document.getElementById('collapsed-team-pos').textContent = `${idx + 1}/${SAVED_TEAMS.length}`;
+      document.getElementById('btn-prev-team').disabled = idx <= 0;
+      document.getElementById('btn-next-team').disabled = idx >= SAVED_TEAMS.length - 1;
+
+      const list = document.getElementById('team-list');
+      const items = getFilteredTeams();
+      list.innerHTML = items.map(t => {
+        const active = t.id === currentTeamId;
+        const score = active ? calcTotal(getActiveTeam()) : calcTotal(t);
+        const dotCls = t.status === 'reviewed' ? 'dot-reviewed' : t.status === 'warn' ? 'dot-warn' : 'dot-ok';
+        const dotTip = t.status === 'reviewed' ? '已人工复核' : t.status === 'warn' ? '需人工核对' : '已出分';
+        return `
+          <button class="team-item ${active ? 'active' : ''}" data-pick-team="${t.id}">
+            <div class="team-item-info">
+              <div class="team-item-code mono">
+                <span class="team-status-dot ${dotCls}" title="${dotTip}"></span>
+                <span>${t.id}</span>
+              </div>
+              <div class="team-item-school">${esc(t.school)}</div>
+            </div>
+            <div class="team-item-right">
+              <div class="team-item-score mono">${score}</div>
+            </div>
+          </button>
+        `;
+      }).join('') || `<div style="padding:20px 12px;text-align:center;font-size:12px;color:var(--faint)">无匹配队伍</div>`;
+
+      list.querySelectorAll('[data-pick-team]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.pickTeam;
+          if (id === currentTeamId) return;
+          requestNavigate(() => {
+            currentTeamId = id;
+            renderReportAll();
+          });
+        });
+      });
+    }
+
+    /* ==================== ENTER / EXIT / SAVE REVIEW MODE ==================== */
+    function enterReviewMode() {
+      draftTeam = structuredClone(getSavedTeam(currentTeamId));
+      isReviewMode = true;
+      isSec1Editing = false;
+      activeTextSec = null;
+      activePopCell = null;
+      document.getElementById('input-reviewer').value = draftTeam.reviewer || '';
+      document.getElementById('input-note').value = '';
+      renderReportAll();
+      showToast('已进入原地复核模式：点各节标题旁「编辑」即可分块修改');
+    }
+
+    function exitReviewModeSilent() {
+      isReviewMode = false;
+      draftTeam = null;
+      isSec1Editing = false;
+      activeTextSec = null;
+      activePopCell = null;
+      hideCellPopover();
+    }
+
+    function saveReview() {
+      if (!isReviewMode || !draftTeam) return;
+      if (activePopCell) commitCellPopover(false);
+      if (activeTextSec) commitTextSection(false);
+
+      const ai = getAiTeam(currentTeamId);
+      const newTotal = calcTotal(draftTeam);
+      const reviewer = document.getElementById('input-reviewer').value.trim();
+
+      // Auto-sync total score in Section 7 if user didn't manually edit s7
+      if (draftTeam.texts.s7 === ai.texts.s7 && newTotal !== calcTotal(ai)) {
+        draftTeam.texts.s7 = draftTeam.texts.s7.replace(/总分\s*\d+\s*分/, `总分 ${newTotal} 分`);
+      }
+
+      draftTeam.status = 'reviewed';
+      draftTeam.reviewer = reviewer;
+      draftTeam.reviewDate = '2026-12-16';
+
+      const idx = SAVED_TEAMS.findIndex(t => t.id === currentTeamId);
+      SAVED_TEAMS[idx] = structuredClone(draftTeam);
+
+      exitReviewModeSilent();
+      renderReportAll();
+      showToast(`已保存 ${currentTeamId} 复核结果（总分 ${newTotal}），报告与 PDF 已更新`);
+    }
+
+    function restoreAllToAI() {
+      if (!isReviewMode) return;
+      activePopCell = null;
+      activeTextSec = null;
+      hideCellPopover();
+      draftTeam = structuredClone(getAiTeam(currentTeamId));
+      document.getElementById('input-reviewer').value = '';
+      document.getElementById('input-note').value = '';
+      renderReportAll();
+      showToast('已恢复为 AI 原判内容（点击「保存复核」生效）');
+    }
+
+    /* ==================== REPORT PAGE RENDERING ==================== */
+    function renderReportAll() {
+      const team = getActiveTeam();
+      const ai = getAiTeam(currentTeamId);
+      const total = calcTotal(team);
+      const aiTotal = calcTotal(ai);
+      const diffTotal = total - aiTotal;
+      const diffVsAi = getDiffStats(team, ai);
+
+      renderTeamRail();
+
+      // Header & Breadcrumb
+      document.getElementById('crumb-team').textContent = `${team.id} ${team.school}`;
+      document.getElementById('report-team-title').textContent = `${team.id} ${team.school}`;
+
+      const pillEl = document.getElementById('report-status-pill');
+      if (isReviewMode) {
+        pillEl.className = 'pill pill-primary';
+        pillEl.innerHTML = `<span class="pill-dot"></span>原地复核中`;
+        document.getElementById('report-subtitle').textContent = '保留原报告纸面 · 按需点击章节旁的「编辑」，全部改完在右侧栏统一保存';
+      } else if (team.status === 'reviewed') {
+        pillEl.className = 'pill pill-primary';
+        pillEl.innerHTML = `<span class="pill-dot"></span>已人工复核`;
+        document.getElementById('report-subtitle').textContent = team.reviewer
+          ? `人工复核：${team.reviewer}（${team.reviewDate}） · AI 原判 ${aiTotal} 分始终保留`
+          : `已人工复核（${team.reviewDate}） · AI 原判 ${aiTotal} 分始终保留`;
+      } else if (team.status === 'warn') {
+        pillEl.className = 'pill pill-warn';
+        pillEl.innerHTML = `<span class="pill-dot"></span>需人工核对`;
+        document.getElementById('report-subtitle').textContent = '评分报告在线预览 · 建议重点复核核心证据与分值';
+      } else {
+        pillEl.className = 'pill pill-ok';
+        pillEl.innerHTML = `<span class="pill-dot"></span>已完成`;
+        document.getElementById('report-subtitle').textContent = '评分报告在线预览 · 点击「人工复核」可在当前报告纸面上按章节原地修改';
+      }
+
+      // Header Actions
+      const headActions = document.getElementById('report-head-actions');
+      if (isReviewMode) {
+        headActions.innerHTML = `
+          <button class="btn" id="btn-top-exit-review">退出复核</button>
+          <button class="btn btn-primary" id="btn-top-save-review">保存复核</button>
+        `;
+        document.getElementById('btn-top-exit-review').addEventListener('click', () => requestNavigate(() => renderReportAll()));
+        document.getElementById('btn-top-save-review').addEventListener('click', saveReview);
+      } else {
+        headActions.innerHTML = `
+          <button class="btn btn-primary" id="btn-enter-review">${PENCIL_SVG} 人工复核</button>
+          <button class="btn" onclick="showToast('开始下载 ${team.id} 评分报告 PDF')">下载 PDF</button>
+          <button class="btn" onclick="showToast('已在新窗口打开纯净打印视图')">新窗口打开</button>
+          <button class="btn" onclick="showToast('正在导出当前批次汇总表')">汇总表</button>
+        `;
+        document.getElementById('btn-enter-review').addEventListener('click', enterReviewMode);
+      }
+
+      // Meta Strip
+      document.getElementById('meta-total').textContent = total;
+      const metaDiff = document.getElementById('meta-diff');
+      if (diffTotal !== 0) {
+        metaDiff.textContent = `AI ${aiTotal} (${diffTotal > 0 ? '+' : ''}${diffTotal})`;
+        metaDiff.classList.remove('hidden');
+      } else {
+        metaDiff.classList.add('hidden');
+      }
+      document.getElementById('meta-check').textContent = team.check;
+      document.getElementById('meta-font').textContent = team.font;
+      document.getElementById('meta-time').textContent = team.elapsed;
+
+      // Doc Card Header
+      document.getElementById('doc-card').classList.toggle('review-active', isReviewMode);
+      const revMeta = team.reviewDate
+        ? `<span class="gap"><strong>人工复核：</strong>${team.reviewer ? esc(team.reviewer) + ' · ' : ''}${team.reviewDate}</span>`
+        : '';
+      document.getElementById('doc-meta-line').innerHTML = `
+        <span class="gap"><strong>队号：</strong>${team.id}</span>
+        <span class="gap"><strong>参赛单位：</strong>${esc(team.school)}</span>
+        <span class="gap"><strong>作品名称：</strong>${esc(team.title)}</span>
+        <span class="gap"><strong>总分：</strong><span class="mono" style="${diffTotal !== 0 ? 'color:var(--primary-2);font-weight:700' : ''}">${total}</span></span><br/>
+        <span class="gap"><strong>评分日期：</strong>${team.date}</span>
+        ${revMeta}
+      `;
+
+      renderSection1(team, ai, diffVsAi);
+      renderSection2(team, ai);
+      renderTextSections(team, ai);
+      renderRightConsole(team, ai, diffVsAi);
+    }
+
+    /* ==================== SECTION 1 TABLE (7 Columns + Mode 2 Popover) ==================== */
+    function renderSection1(team, ai, diffVsAi) {
+      const modTag = document.getElementById('sec1-mod-tag');
+      if (diffVsAi.indChanged > 0) {
+        modTag.textContent = `已改 ${diffVsAi.indChanged} 项`;
+        modTag.classList.remove('hidden');
+      } else {
+        modTag.classList.add('hidden');
+      }
+
+      const ctrl = document.getElementById('sec1-head-ctrl');
+      if (!isReviewMode) {
+        ctrl.innerHTML = '';
+      } else if (isSec1Editing) {
+        ctrl.innerHTML = `<button class="sec-edit-btn active-done" id="btn-sec1-done">完成本节编辑</button>`;
+        document.getElementById('btn-sec1-done').addEventListener('click', () => {
+          if (activePopCell) commitCellPopover(false);
+          isSec1Editing = false;
+          renderReportAll();
+        });
+      } else {
+        ctrl.innerHTML = `<button class="sec-edit-btn" id="btn-sec1-edit">${PENCIL_SVG} 编辑</button>`;
+        document.getElementById('btn-sec1-edit').addEventListener('click', () => {
+          if (activeTextSec) commitTextSection(false);
+          isSec1Editing = true;
+          renderReportAll();
+        });
+      }
+
+      const tbody = document.getElementById('sec1-tbody');
+      tbody.innerHTML = team.indicators.map((ind, idx) => {
+        const orig = ai.indicators[idx];
+        const scoreChanged = ind.score !== orig.score;
+        const gradeChanged = ind.grade !== orig.grade;
+
+        const scoreCell = isReviewMode && isSec1Editing
+          ? `<input type="number" min="0" max="${ind.max}" step="1" value="${ind.score}"
+               data-ind-score="${ind.id}"
+               class="inline-score-input mono ${scoreChanged ? 'changed' : ''}" />
+             ${scoreChanged ? `<span class="orig-hint mono">原 ${orig.score}</span>` : ''}`
+          : `<span class="mono ${scoreChanged ? 'score-changed-val' : ''}">${ind.score}</span>
+             ${scoreChanged ? `<span class="orig-hint mono" style="text-decoration:line-through">${orig.score}</span>` : ''}`;
+
+        const gradeCell = isReviewMode && isSec1Editing
+          ? `<select data-ind-grade="${ind.id}" class="inline-grade-select ${gradeChanged ? 'changed' : ''}">
+               ${['优', '良', '中', '差'].map(g => `<option value="${g}" ${ind.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
+             </select>`
+          : `<span class="${gradeChanged ? 'score-changed-val' : ''}">${ind.grade}</span>`;
+
+        const textCells = ['basis', 'deduction', 'suggestion'].map(field => {
+          const changed = ind[field] !== orig[field];
+          const isPopTarget = activePopCell && activePopCell.indId === ind.id && activePopCell.field === field;
+          if (isReviewMode && isSec1Editing) {
+            return `
+              <td class="editable-text-cell ${isPopTarget ? 'pop-target' : ''}"
+                  data-pop-ind="${ind.id}" data-pop-field="${field}"
+                  data-td-key="${ind.id}-${field}"
+                  title="点击修改${FIELD_NAMES[field]}">
+                ${changed ? `<span class="cell-mod-dot" title="已修改"></span>` : ''}
+                <span>${esc(ind[field])}</span><span class="cell-pencil ${changed ? 'changed' : ''}">${PENCIL_SVG}</span>
+              </td>
+            `;
+          }
+          return `
+            <td data-td-key="${ind.id}-${field}">
+              ${changed ? `<span class="cell-mod-dot" title="已修改（原：${esc(orig[field])}）"></span>` : ''}
+              <span>${esc(ind[field])}</span>
+            </td>
+          `;
+        }).join('');
+
+        return `
+          <tr>
+            <td><span class="mono" style="color:var(--muted);margin-right:4px">${ind.id}</span>${esc(ind.name)}</td>
+            <td class="num mono" style="color:var(--muted)">${ind.max}</td>
+            <td class="num" style="position:relative">${scoreCell}</td>
+            <td class="num">${gradeCell}</td>
+            ${textCells}
+          </tr>
+        `;
+      }).join('');
+
+      // Bind inline score/grade events + floating range tooltip on focus
+      tbody.querySelectorAll('[data-ind-score]').forEach(inp => {
+        inp.addEventListener('focus', () => {
+          const ind = team.indicators.find(x => x.id === inp.dataset.indScore);
+          const orig = ai.indicators.find(x => x.id === inp.dataset.indScore);
+          const td = inp.closest('td');
+          if (td && !td.querySelector('.score-range-tooltip')) {
+            const tip = document.createElement('div');
+            tip.className = 'score-range-tooltip';
+            tip.textContent = `${ind.range} · AI 原分 ${orig.score}(${orig.grade})`;
+            td.appendChild(tip);
+          }
+        });
+        inp.addEventListener('blur', () => {
+          const td = inp.closest('td');
+          td?.querySelector('.score-range-tooltip')?.remove();
+          const ind = team.indicators.find(x => x.id === inp.dataset.indScore);
+          const orig = ai.indicators.find(x => x.id === inp.dataset.indScore);
+          const changed = ind.score !== orig.score;
+          inp.classList.toggle('changed', changed);
+          let hint = td?.querySelector('.orig-hint');
+          if (changed && !hint) {
+            hint = document.createElement('span');
+            hint.className = 'orig-hint mono';
+            hint.textContent = `原 ${orig.score}`;
+            td.appendChild(hint);
+          } else if (!changed && hint) {
+            hint.remove();
+          }
+          const stats = getDiffStats(team, ai);
+          const modTag = document.getElementById('sec1-mod-tag');
+          if (stats.indChanged > 0) {
+            modTag.textContent = `已改 ${stats.indChanged} 项`;
+            modTag.classList.remove('hidden');
+          } else {
+            modTag.classList.add('hidden');
+          }
+          renderTeamRail();
+        });
+        inp.addEventListener('input', () => {
+          const ind = team.indicators.find(x => x.id === inp.dataset.indScore);
+          let v = parseInt(inp.value, 10);
+          if (isNaN(v)) v = 0;
+          if (v < 0) v = 0;
+          if (v > ind.max) v = ind.max;
+          ind.score = v;
+          // Live update Section 2, Meta Strip, Right Console without losing focus!
+          renderSection2(team, ai);
+          const tot = calcTotal(team);
+          const aiTot = calcTotal(ai);
+          document.getElementById('meta-total').textContent = tot;
+          const d = tot - aiTot;
+          const md = document.getElementById('meta-diff');
+          if (d !== 0) { md.textContent = `AI ${aiTot} (${d > 0 ? '+' : ''}${d})`; md.classList.remove('hidden'); }
+          else { md.classList.add('hidden'); }
+          renderRightConsole(team, ai, getDiffStats(team, ai));
+        });
+      });
+
+      tbody.querySelectorAll('[data-ind-grade]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const ind = team.indicators.find(x => x.id === sel.dataset.indGrade);
+          ind.grade = sel.value;
+          renderReportAll();
+        });
+      });
+
+      // Bind Mode 2 Cell Popover trigger
+      tbody.querySelectorAll('[data-pop-ind]').forEach(td => {
+        td.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const indId = td.dataset.popInd;
+          const field = td.dataset.popField;
+          if (activePopCell && (activePopCell.indId !== indId || activePopCell.field !== field)) {
+            commitCellPopover(false);
+          }
+          const ind = team.indicators.find(x => x.id === indId);
+          activePopCell = { indId, field, draft: ind[field] };
+          renderSection1(team, ai, getDiffStats(team, ai));
+          const targetTd = document.querySelector(`[data-td-key="${indId}-${field}"]`);
+          if (targetTd) openCellPopover(targetTd, ind, ai.indicators.find(x => x.id === indId), field);
+        });
+      });
+    }
+
+    /* ==================== MODE 2 ANCHORED CELL POPOVER ==================== */
+    function openCellPopover(tdEl, ind, origInd, field) {
+      const pop = document.getElementById('cell-popover');
+      const card = document.getElementById('doc-card');
+      const cardRect = card.getBoundingClientRect();
+      const tdRect = tdEl.getBoundingClientRect();
+
+      document.getElementById('pop-title').textContent = `${ind.id} ${ind.name} · ${FIELD_NAMES[field]}`;
+      const ta = document.getElementById('pop-ta');
+      ta.value = activePopCell.draft;
+      document.getElementById('pop-count').textContent = `${ta.value.length}/150`;
+
+      const changed = ind[field] !== origInd[field];
+      document.getElementById('pop-restore-btn').classList.toggle('hidden', !changed);
+      document.getElementById('pop-ai-text').textContent = origInd[field];
+      document.getElementById('pop-ai-ref').classList.add('hidden');
+
+      pop.classList.remove('hidden');
+
+      const popW = Math.min(392, cardRect.width - 24);
+      let left = tdRect.left - cardRect.left - 10;
+      if (left + popW > cardRect.width - 12) left = cardRect.width - popW - 12;
+      if (left < 12) left = 12;
+      const top = tdRect.top - cardRect.top - 8;
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+
+      requestAnimationFrame(() => {
+        autoGrow(ta, 180);
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      });
+    }
+
+    function hideCellPopover() {
+      document.getElementById('cell-popover').classList.add('hidden');
+    }
+
+    function commitCellPopover(rerender = true) {
+      if (!activePopCell || !draftTeam) return;
+      const ind = draftTeam.indicators.find(x => x.id === activePopCell.indId);
+      if (ind) ind[activePopCell.field] = activePopCell.draft.trim() || ind[activePopCell.field];
+      activePopCell = null;
+      hideCellPopover();
+      if (rerender) renderReportAll();
+    }
+
+    function cancelCellPopover() {
+      activePopCell = null;
+      hideCellPopover();
+      renderReportAll();
+    }
+
+    /* ==================== SECTION 2: LIVE AUTO-SUMMARY TABLE ==================== */
+    function renderSection2(team, ai) {
+      const tbody = document.getElementById('sec2-tbody');
+      let anyDimDiff = false;
+      const rowsHtml = DIMENSIONS.map(d => {
+        const val = calcDimTotal(team, d.key);
+        const orig = calcDimTotal(ai, d.key);
+        const diff = val - orig;
+        if (diff !== 0) anyDimDiff = true;
+        return `
+          <tr>
+            <td>${d.name}</td>
+            <td class="num mono" style="color:var(--muted)">${d.max}</td>
+            <td class="num mono ${diff !== 0 ? 'score-changed-val' : ''}">
+              ${val}${diff !== 0 ? `<span class="delta-chip">${diff > 0 ? '+' : ''}${diff}</span>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const tot = calcTotal(team);
+      const aiTot = calcTotal(ai);
+      const totDiff = tot - aiTot;
+
+      tbody.innerHTML = rowsHtml + `
+        <tr class="total-row">
+          <td>总分</td>
+          <td class="num mono">100</td>
+          <td class="num mono ${totDiff !== 0 ? 'score-changed-val' : ''}">
+            ${tot}${totDiff !== 0 ? `<span class="delta-chip">${totDiff > 0 ? '+' : ''}${totDiff}</span>` : ''}
+          </td>
+        </tr>
+      `;
+      document.getElementById('sec2-live-tag').classList.toggle('hidden', !anyDimDiff);
+    }
+
+    /* ==================== SECTIONS 3–7: IN-PLACE BLOCK TEXT EDIT ==================== */
+    function renderTextSections(team, ai) {
+      const container = document.getElementById('text-sections-container');
+      container.innerHTML = TEXT_SECTIONS_META.map(sec => {
+        const val = team.texts[sec.key];
+        const orig = ai.texts[sec.key];
+        const changed = val !== orig;
+        const isEditingThis = isReviewMode && activeTextSec === sec.key;
+
+        let ctrlHtml = '';
+        if (isReviewMode && !isEditingThis) {
+          ctrlHtml = `<button class="sec-edit-btn" data-edit-text="${sec.key}">${PENCIL_SVG} 编辑</button>`;
+        }
+
+        let bodyHtml = '';
+        if (isEditingThis) {
+          bodyHtml = `
+            <div class="prose-editor-wrap">
+              <textarea id="active-prose-ta" class="prose-textarea" maxlength="1500">${esc(activeTextDraft)}</textarea>
+              <div id="prose-ai-box" class="ai-diff-box hidden">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                  <strong style="color:var(--ink-2)">AI 原判文案</strong>
+                  <button type="button" class="link-btn primary" id="prose-restore-btn">还原为 AI 原文</button>
+                </div>
+                <div style="white-space:pre-wrap">${esc(orig)}</div>
+              </div>
+              <div class="prose-editor-bar">
+                <div style="display:flex;align-items:center;gap:12px;">
+                  <span id="prose-count" class="mono">${activeTextDraft.length}/1500</span>
+                  <button type="button" class="link-btn" id="prose-toggle-ai">对照 AI 原文</button>
+                  ${sec.isConclusion ? `<span style="color:var(--faint)">已自动隐藏底层 META 标记</span>` : ''}
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-xs" id="prose-cancel">取消</button>
+                  <button type="button" class="btn btn-xs btn-primary" id="prose-done">完成本节</button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          bodyHtml = `
+            <p class="doc-prose ${isReviewMode ? 'doc-prose-editable' : ''}" ${isReviewMode ? `data-edit-text="${sec.key}" title="点击编辑${sec.title}"` : ''}>${esc(val)}</p>
+            ${sec.isConclusion && isReviewMode && !changed ? `<div style="margin-top:8px;font-size:12px;color:var(--faint)">提示：若未手动改写本节，保存复核时将自动同步新的总分数值（底层 META 字段已自动维护并隐藏）。</div>` : ''}
+          `;
+        }
+
+        return `
+          <section id="${sec.id}" class="doc-section">
+            <div class="doc-sec-head">
+              <div class="doc-sec-title-wrap">
+                <h2>${sec.title}</h2>
+                ${changed ? `<span class="sec-mod-tag">已修改</span>` : ''}
+              </div>
+              <div>${ctrlHtml}</div>
+            </div>
+            ${bodyHtml}
+          </section>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-edit-text]').forEach(el => {
+        el.addEventListener('click', () => {
+          const key = el.dataset.editText;
+          if (activePopCell) commitCellPopover(false);
+          if (activeTextSec && activeTextSec !== key) commitTextSection(false);
+          isSec1Editing = false;
+          activeTextSec = key;
+          activeTextDraft = draftTeam.texts[key];
+          renderReportAll();
+        });
+      });
+
+      const ta = document.getElementById('active-prose-ta');
+      if (ta) {
+        autoGrow(ta);
+        ta.focus();
+        ta.addEventListener('input', () => {
+          activeTextDraft = ta.value;
+          autoGrow(ta);
+          document.getElementById('prose-count').textContent = `${ta.value.length}/1500`;
+        });
+        ta.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') { e.preventDefault(); cancelTextSection(); }
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); commitTextSection(true); }
+        });
+        document.getElementById('prose-done').addEventListener('click', () => commitTextSection(true));
+        document.getElementById('prose-cancel').addEventListener('click', cancelTextSection);
+        document.getElementById('prose-toggle-ai').addEventListener('click', () => {
+          document.getElementById('prose-ai-box').classList.toggle('hidden');
+        });
+        document.getElementById('prose-restore-btn').addEventListener('click', () => {
+          activeTextDraft = ai.texts[activeTextSec];
+          ta.value = activeTextDraft;
+          autoGrow(ta);
+          document.getElementById('prose-count').textContent = `${ta.value.length}/1500`;
+        });
+      }
+    }
+
+    function commitTextSection(rerender = true) {
+      if (!activeTextSec || !draftTeam) return;
+      draftTeam.texts[activeTextSec] = activeTextDraft.trim() || draftTeam.texts[activeTextSec];
+      activeTextSec = null;
+      if (rerender) renderReportAll();
+    }
+
+    function cancelTextSection() {
+      activeTextSec = null;
+      renderReportAll();
+    }
+
+    /* ==================== RIGHT BARE-RAIL TOC & REVIEW CONSOLE ==================== */
+    function renderRightConsole(team, ai, diffVsAi) {
+      // Update blue dots on bare TOC items
+      document.querySelectorAll('[data-toc-dot]').forEach(dot => {
+        const secId = dot.dataset.tocDot;
+        dot.classList.toggle('hidden', !diffVsAi.modifiedSections.has(secId));
+      });
+
+      const consoleEl = document.getElementById('review-console');
+      consoleEl.classList.toggle('hidden', !isReviewMode);
+      if (!isReviewMode) return;
+
+      const tot = calcTotal(team);
+      const aiTot = calcTotal(ai);
+      const d = tot - aiTot;
+      document.getElementById('console-score-val').innerHTML = `
+        <span style="${d !== 0 ? 'color:var(--primary-2)' : ''}">${tot}</span>
+        <span style="font-size:12px;font-weight:400;color:var(--muted)">/ 100</span>
+        ${d !== 0 ? `<span class="delta-chip">${d > 0 ? '+' : ''}${d}</span>` : ''}
+      `;
+
+      const summary = document.getElementById('console-summary');
+      if (diffVsAi.hasAny) {
+        const parts = [];
+        if (diffVsAi.indChanged > 0) parts.push(`${diffVsAi.indChanged} 项指标`);
+        if (diffVsAi.textChanged > 0) parts.push(`${diffVsAi.textChanged} 节正文`);
+        summary.innerHTML = `<span style="color:var(--primary-2);font-weight:600">已暂存修改：</span>${parts.join('、')}（AI 原判 ${aiTot} 分）。`;
+      } else {
+        summary.textContent = `尚未修改（AI 原判 ${aiTot} 分）。点击左侧各节「编辑」即可就地微调。`;
+      }
+    }
+
+    /* ==================== SCROLLSPY FOR BARE-RAIL TOC ==================== */
+    function initScrollSpy() {
+      const links = Array.from(document.querySelectorAll('#bare-toc a'));
+      window.addEventListener('scroll', () => {
+        if (currentRoute !== 'report') return;
+        let currentId = 'sec-1';
+        for (const a of links) {
+          const sec = document.getElementById(a.dataset.sec);
+          if (sec && sec.getBoundingClientRect().top <= 130) {
+            currentId = a.dataset.sec;
+          }
+        }
+        links.forEach(a => a.classList.toggle('active', a.dataset.sec === currentId));
+      }, { passive: true });
+    }
+
+    /* ==================== GLOBAL EVENT WIRING ==================== */
+    document.getElementById('nav-brand').addEventListener('click', () => requestNavigate('batches'));
+    document.getElementById('top-nav-batches').addEventListener('click', () => requestNavigate('batches'));
+    document.getElementById('top-nav-rubrics').addEventListener('click', () => requestNavigate('rubrics'));
+    document.getElementById('btn-logout').addEventListener('click', () => showToast('演示原型：点击退出将返回登录页'));
+
+    // Left Team Rail Collapse / Expand & Prev / Next
+    document.getElementById('btn-collapse-rail').addEventListener('click', () => {
+      railCollapsed = true;
+      renderTeamRail();
+    });
+    const reopenRail = () => {
+      railCollapsed = false;
+      renderTeamRail();
+    };
+    document.getElementById('btn-expand-rail').addEventListener('click', reopenRail);
+    document.getElementById('rail-reopen-tab').addEventListener('click', reopenRail);
+
+    // Queue Board Search & Filter
+    document.getElementById('queue-search').addEventListener('input', (e) => {
+      queueSearch = e.target.value.trim();
+      renderQueueTable();
+    });
+    document.querySelectorAll('#queue-filter-tabs .seg-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        queueFilter = btn.dataset.qfilter;
+        document.querySelectorAll('#queue-filter-tabs .seg-tab').forEach(b => b.classList.toggle('active', b === btn));
+        renderQueueTable();
+      });
+    });
+    document.getElementById('btn-prev-team').addEventListener('click', () => {
+      const idx = SAVED_TEAMS.findIndex(t => t.id === currentTeamId);
+      if (idx > 0) requestNavigate(() => { currentTeamId = SAVED_TEAMS[idx - 1].id; renderReportAll(); });
+    });
+    document.getElementById('btn-next-team').addEventListener('click', () => {
+      const idx = SAVED_TEAMS.findIndex(t => t.id === currentTeamId);
+      if (idx < SAVED_TEAMS.length - 1) requestNavigate(() => { currentTeamId = SAVED_TEAMS[idx + 1].id; renderReportAll(); });
+    });
+
+    // Rail Search & Filter
+    document.getElementById('rail-search').addEventListener('input', (e) => {
+      railSearch = e.target.value.trim();
+      renderTeamRail();
+    });
+    document.querySelectorAll('.filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        railFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderTeamRail();
+      });
+    });
+
+    // Popover controls
+    const popTa = document.getElementById('pop-ta');
+    popTa.addEventListener('input', () => {
+      if (!activePopCell) return;
+      activePopCell.draft = popTa.value;
+      autoGrow(popTa, 180);
+      document.getElementById('pop-count').textContent = `${popTa.value.length}/150`;
+    });
+    popTa.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cancelCellPopover(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); commitCellPopover(true); }
+    });
+    document.getElementById('pop-confirm').addEventListener('click', () => commitCellPopover(true));
+    document.getElementById('pop-cancel').addEventListener('click', cancelCellPopover);
+    document.getElementById('pop-toggle-ai').addEventListener('click', () => {
+      document.getElementById('pop-ai-ref').classList.toggle('hidden');
+    });
+    const doPopRestore = () => {
+      if (!activePopCell) return;
+      const orig = getAiTeam(currentTeamId).indicators.find(x => x.id === activePopCell.indId);
+      activePopCell.draft = orig[activePopCell.field];
+      popTa.value = activePopCell.draft;
+      autoGrow(popTa, 180);
+      document.getElementById('pop-count').textContent = `${popTa.value.length}/150`;
+    };
+    document.getElementById('pop-restore-btn').addEventListener('click', doPopRestore);
+    document.getElementById('pop-restore-inline').addEventListener('click', doPopRestore);
+    document.getElementById('cell-popover').addEventListener('click', e => e.stopPropagation());
+
+    // Clicking outside popover on doc card commits cleanly? Better: close cleanly on click outside
+    document.addEventListener('click', () => {
+      if (activePopCell) commitCellPopover(true);
+    });
+
+    // Right Review Console Buttons
+    document.getElementById('btn-save-review').addEventListener('click', saveReview);
+    document.getElementById('btn-restore-all').addEventListener('click', restoreAllToAI);
+    document.getElementById('btn-discard-review').addEventListener('click', () => requestNavigate(() => renderReportAll()));
+
+    // Unsaved Guard Modal
+    document.getElementById('guard-stay').addEventListener('click', () => {
+      pendingNavAction = null;
+      document.getElementById('guard-modal').classList.remove('open');
+    });
+    document.getElementById('guard-discard').addEventListener('click', () => {
+      const act = pendingNavAction;
+      pendingNavAction = null;
+      document.getElementById('guard-modal').classList.remove('open');
+      executeNavAction(act);
+    });
+    document.getElementById('guard-save').addEventListener('click', () => {
+      const act = pendingNavAction;
+      pendingNavAction = null;
+      document.getElementById('guard-modal').classList.remove('open');
+      saveReview();
+      if (act) executeNavAction(act);
+    });
+
+    // Boot
+    initScrollSpy();
+    navigateTo('report');
+  </script>
+</body>
+</html>

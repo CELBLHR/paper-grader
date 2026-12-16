@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>报告详情页 · 页头与版式小原型</title>
+  <style>
+    :root {
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-hover: #f6f8ff;
+      --line: #e5e7eb;
+      --line-2: #eef0f3;
+      --ink: #14171c;
+      --ink-2: #3a414c;
+      --doc-ink: #22262d;
+      --muted: #667080;
+      --faint: #98a0aa;
+      --primary: #2b54d9;
+      --primary-2: #1e42b8;
+      --primary-soft: #eef3ff;
+      --primary-ring: rgba(43, 84, 217, 0.16);
+      --ok: #0b6b4a;
+      --ok-soft: #e8f6ef;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+      --shadow-float: 0 10px 30px rgba(15, 23, 42, 0.18);
+      --topbar-h: 56px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font: inherit; }
+    svg { display: block; }
+    .mono { font-family: var(--font-mono); }
+
+    /* ── 顶栏 ── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--topbar-h);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(255, 255, 255, 0.94);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(8px);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 26px; min-width: 0; }
+    .brand { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink); }
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      background: linear-gradient(135deg, #3f64e3, #1d3fae);
+      box-shadow: 0 4px 10px rgba(43, 84, 217, 0.22);
+    }
+    .brand-text { line-height: 1.15; }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand-sub { margin-top: 2px; font-size: 11px; color: var(--muted); }
+    .topnav { display: flex; align-items: center; gap: 4px; }
+    .topnav a {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .topnav a:hover { color: var(--ink); background: var(--surface-subtle); }
+    .topnav a.active { color: var(--primary-2); background: var(--primary-soft); font-weight: 600; }
+    .topbar-right { flex: none; }
+    .logout {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .logout:hover { color: var(--ink); background: var(--surface-subtle); }
+
+    /* ── 页面骨架 ── */
+    .report-shell { min-height: calc(100vh - var(--topbar-h)); }
+    .rail-handle {
+      position: fixed;
+      top: calc(var(--topbar-h) + 132px);
+      left: 0;
+      z-index: 35;
+      height: 36px;
+      padding: 0 10px 0 9px;
+      border: 1px solid var(--line);
+      border-left: 0;
+      border-radius: 0 10px 10px 0;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+      transition: background 140ms, color 140ms, border-color 140ms, padding-left 140ms;
+    }
+    .rail-handle:hover {
+      padding-left: 12px;
+      color: var(--primary-2);
+      background: var(--primary-soft);
+      border-color: #c7d6fa;
+    }
+    .report-wrap { padding: 26px 32px 86px; }
+    .report-inner { max-width: 1120px; margin: 0 auto; }
+
+    /* ── 页头 ── */
+    .page-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 18px;
+    }
+    .head-main { min-width: 0; }
+    .crumb-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      min-height: 30px;
+      margin-bottom: 13px;
+    }
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .breadcrumb .sep { color: var(--faint); }
+    .breadcrumb .current { color: var(--ink-2); font-weight: 500; }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+    .title-row h1 {
+      margin: 0;
+      font-size: 25px;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      font-weight: 700;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+    .status-pill i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .page-sub {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 140ms, border-color 140ms, color 140ms;
+    }
+    .btn:hover { color: var(--ink); background: var(--surface-subtle); border-color: #d1d5db; }
+    .btn.primary { color: #fff; background: var(--primary); border-color: var(--primary); }
+    .btn.primary:hover { color: #fff; background: var(--primary-2); border-color: var(--primary-2); }
+    .btn svg { width: 14px; height: 14px; flex: none; }
+
+    /* ── 极轻的切换器：A 放在导航行，B 放在标题行右侧 ── */
+    .switcher {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      height: 30px;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--ink-2);
+      flex: none;
+    }
+    .switcher button {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .switcher button:hover { color: var(--primary); background: var(--canvas); }
+    .switcher button:disabled { opacity: 0.35; cursor: default; }
+    .switcher .count {
+      min-width: 38px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .switcher svg { width: 12px; height: 12px; }
+    .title-switch { margin-left: 8px; }
+    body[data-variant="a"] .crumb-switch { display: inline-flex; }
+    body[data-variant="b"] .title-switch { display: inline-flex; }
+
+    /* ── 新布局：左列统计条+白纸；右列目录从统计条顶部开始 ── */
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 216px;
+      gap: 28px;
+      align-items: start;
+    }
+    .report-left {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .meta-strip {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr 1fr;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+      overflow: hidden;
+    }
+    .meta-cell { min-width: 0; padding: 14px 16px; }
+    .meta-cell + .meta-cell { border-left: 1px solid var(--line-2); }
+    .meta-cell.primary {
+      background: linear-gradient(135deg, #fff 25%, #f5f9ff 100%);
+    }
+    .meta-k { margin-bottom: 4px; font-size: 11.5px; color: var(--muted); }
+    .meta-score-line { display: flex; align-items: baseline; gap: 6px; }
+    .meta-score-big {
+      color: var(--primary-2);
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-max { font-size: 12.5px; color: var(--faint); }
+    .meta-value {
+      display: flex;
+      align-items: center;
+      min-height: 22px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .meta-value .pill {
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .meta-value .mono { font-size: 16px; }
+
+    .doc-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+      padding: 32px 36px 40px;
+    }
+    .doc-title {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .doc-meta {
+      font-size: 13px;
+      line-height: 1.8;
+      color: var(--doc-ink);
+    }
+    .doc-meta strong { color: var(--ink); font-weight: 600; }
+    .doc-meta .gap { display: inline-block; margin-right: 16px; }
+    .doc-section { margin-top: 24px; }
+    .doc-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .doc-sec-head h2 { margin: 0; font-size: 15.5px; font-weight: 700; color: var(--ink); }
+    .doc-sec-head .tag {
+      font-size: 11.5px;
+      color: var(--primary-2);
+      background: var(--primary-soft);
+      border-radius: 999px;
+      padding: 1px 7px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    .doc-table {
+      width: 100%;
+      min-width: 600px;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--doc-ink);
+    }
+    .doc-table th {
+      text-align: left;
+      padding: 8px 9px;
+      background: var(--surface-subtle);
+      border: 1px solid #e8eaee;
+      color: var(--ink-2);
+      font-weight: 600;
+    }
+    .doc-table td {
+      padding: 8px 9px;
+      border: 1px solid #e8eaee;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    .doc-table .num { text-align: center; }
+    .doc-table .dim { color: var(--primary-2); font-weight: 600; }
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .summary-table th,
+    .summary-table td { padding: 8px 12px; border: 1px solid #e8eaee; }
+    .summary-table th { background: var(--surface-subtle); color: var(--ink-2); font-weight: 600; text-align: left; }
+    .summary-table .num { text-align: right; width: 120px; }
+    .summary-table .total-row td { background: #fafbff; color: var(--ink); font-weight: 700; }
+    .prose {
+      margin: 0;
+      color: var(--doc-ink);
+      font-size: 13.5px;
+      line-height: 1.85;
+      white-space: pre-wrap;
+    }
+    .prose-list { margin: 0; padding-left: 22px; font-size: 13.5px; line-height: 1.85; color: var(--doc-ink); }
+    .prose-list li { margin: 3px 0; }
+
+    .right-rail {
+      position: sticky;
+      top: calc(var(--topbar-h) + 22px);
+      padding-left: 2px;
+    }
+    .toc-heading {
+      margin: 0 0 8px 13px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+    }
+    .toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-left: 1px solid #dfe3e8;
+    }
+    .toc li { position: relative; }
+    .toc button {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-left: -1px;
+      padding: 4px 8px 4px 13px;
+      border: 0;
+      border-left: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.45;
+      text-align: left;
+      cursor: pointer;
+    }
+    .toc button:hover { color: var(--ink); }
+    .toc button.active { color: var(--primary-2); border-left-color: var(--primary); font-weight: 600; }
+
+    /* ── 原型开关（不属于产品 UI） ── */
+    .proto-switch {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      z-index: 60;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100vw - 24px);
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: #14171c;
+      color: #fff;
+      box-shadow: var(--shadow-float);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .proto-tag { padding: 0 4px 0 6px; color: #9ca3af; font-size: 11.5px; }
+    .proto-switch button {
+      height: 28px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .proto-switch button:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+    .proto-switch button.active { color: #14171c; background: #fff; font-weight: 600; }
+
+    @media (max-width: 1180px) {
+      .report-wrap { padding: 24px 24px 76px; }
+      .doc-card { padding: 28px 28px 36px; }
+    }
+
+    @media (max-width: 980px) {
+      .page-head { flex-wrap: wrap; gap: 16px; }
+      .head-main { width: 100%; }
+      .head-actions { flex-wrap: wrap; gap: 8px; }
+      .content-grid { grid-template-columns: minmax(0, 1fr); }
+      .right-rail { position: static; margin-top: 4px; }
+    }
+
+    @media (max-width: 720px) {
+      .topbar { padding: 0 14px; gap: 8px; }
+      .topbar-left { gap: 12px; }
+      .brand-sub { display: none; }
+      .topnav a { gap: 5px; padding: 0 9px; font-size: 13px; }
+      .report-wrap { padding: 20px 14px 72px; }
+      .page-head { margin-bottom: 16px; }
+      .title-row h1 { font-size: 22px; }
+      .title-switch { margin-left: 0; }
+      .meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .meta-cell:nth-child(3) { border-left: 0; }
+      .meta-cell:nth-child(n+3) { border-top: 1px solid var(--line-2); }
+      .doc-card { padding: 24px 20px 32px; }
+      .btn { height: 32px; padding: 0 10px; font-size: 12px; }
+      .proto-switch { flex-wrap: wrap; justify-content: center; border-radius: 16px; white-space: normal; }
+      .proto-tag { flex-basis: 100%; text-align: center; padding: 0; }
+    }
+  </style>
+</head>
+<body data-variant="a">
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-badge">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6.5 3.5h7.2L18.5 8v12.5h-12z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M13.4 3.7V8.3h4.6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="m9 13.4 1.9 1.9 3.4-3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <div class="brand-name">评阅台</div>
+          <div class="brand-sub">技术报告批改</div>
+        </div>
+      </div>
+      <nav class="topnav" aria-label="主导航">
+        <a class="active" href="#" onclick="return false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="6.5" height="6.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+            <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+          批次
+        </a>
+        <a href="#" onclick="return false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M5 5.5v16M9 7h6M9 10.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          评分细则
+        </a>
+      </nav>
+    </div>
+    <div class="topbar-right">
+      <button class="logout" type="button" aria-label="退出登录">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M14 8l4 4-4 4M18 12H9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        退出
+      </button>
+    </div>
+  </header>
+
+  <div class="report-shell">
+    <button class="rail-handle" type="button" aria-label="展开队伍栏" title="展开队伍栏">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+      队伍
+    </button>
+
+    <main class="report-wrap">
+      <div class="report-inner">
+        <div class="page-head">
+          <div class="head-main">
+            <div class="crumb-row">
+              <nav class="breadcrumb" aria-label="面包屑">
+                <span>批次</span>
+                <span class="sep">/</span>
+                <span>第三批 · 线上答辩 3 组</span>
+                <span class="sep">/</span>
+                <span class="current">报告</span>
+              </nav>
+              <div class="switcher crumb-switch" aria-label="切换队伍">
+                <button type="button" aria-label="上一队" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <span class="count">1/30</span>
+                <button type="button" aria-label="下一队">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="title-row">
+              <h1>C001 示例大学A</h1>
+              <span class="status-pill"><i></i>完成</span>
+              <div class="switcher title-switch" aria-label="切换队伍">
+                <button type="button" aria-label="上一队" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <span class="count">1/30</span>
+                <button type="button" aria-label="下一队">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
+            <p class="page-sub">评分报告在线预览 · 点击「人工复核」可在当前报告纸面上按章节原地修改</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20l4.2-1L18.5 8.7l-3.2-3.2L5 15.8 4 20Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.7 7.1l3.2 3.2" stroke="currentColor" stroke-width="1.6"/></svg>
+              人工复核
+            </button>
+            <button class="btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              下载 PDF
+            </button>
+            <button class="btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              新窗口打开
+            </button>
+            <button class="btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M4 9h16M9 9v10" stroke="currentColor" stroke-width="1.6"/></svg>
+              汇总表
+            </button>
+          </div>
+        </div>
+
+        <div class="content-grid">
+          <div class="report-left">
+            <section class="meta-strip" aria-label="评分摘要">
+              <div class="meta-cell primary">
+                <div class="meta-k">总分</div>
+                <div class="meta-score-line">
+                  <span class="meta-score-big">84</span>
+                  <span class="meta-max">/ 100</span>
+                </div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-k">自动核对</div>
+                <div class="meta-value"><span class="pill">通过</span></div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-k">字体字号</div>
+                <div class="meta-value"><span class="pill">符合</span></div>
+              </div>
+              <div class="meta-cell">
+                <div class="meta-k">批改耗时</div>
+                <div class="meta-value mono">41 秒</div>
+              </div>
+            </section>
+
+            <article class="doc-card">
+              <div>
+                <h2 class="doc-title">《技术报告》评分报告</h2>
+                <div class="doc-meta">
+                  <span class="gap">队号：<strong>C001</strong></span>
+                  <span class="gap">参赛单位：<strong>示例大学A</strong></span>
+                  <span class="gap">作品名称：<strong>基于逆向工程的可换向锁紧机构创新设计</strong></span>
+                  <span class="gap">总分：<strong>84</strong></span>
+                  <span class="gap">评分日期：<strong>2026-12-07</strong></span>
+                </div>
+              </div>
+
+              <section class="doc-section">
+                <div class="doc-sec-head">
+                  <h2>一、二级指标评分明细表</h2>
+                </div>
+                <div class="table-wrap">
+                  <table class="doc-table">
+                    <colgroup>
+                      <col style="width: 116px">
+                      <col style="width: 48px">
+                      <col style="width: 62px">
+                      <col style="width: 60px">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>二级指标</th>
+                        <th class="num">满分</th>
+                        <th class="num">得分</th>
+                        <th class="num">档位</th>
+                        <th>核心依据</th>
+                        <th>主要扣分点</th>
+                        <th>改进建议</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><span class="mono">A1</span> 数据采集方案与质量</td>
+                        <td class="num mono">12</td>
+                        <td class="num mono">10</td>
+                        <td class="num">优</td>
+                        <td>p7 表 1 列出扫描设备型号与分辨率；p9 图 4 为点云截图，可见局部孔洞；未见拼接误差的定量数值。</td>
+                        <td>高反光区域的扫描策略未说明；点云拼接精度缺少数据支撑。</td>
+                        <td>补充拼接误差与点密度指标，并说明高反光区域的参数设置。</td>
+                      </tr>
+                      <tr>
+                        <td><span class="mono">A2</span> 模型重构的准确性与规范性</td>
+                        <td class="num mono">14</td>
+                        <td class="num mono">12</td>
+                        <td class="num">优</td>
+                        <td>p11 图 6 为点云—模型偏差色谱图，整体偏差约 0.08 mm；结构树中螺纹与圆角特征完整，倒角有简化。</td>
+                        <td>倒角特征有简化，缺少关键曲面的精度统计。</td>
+                        <td>补充关键曲面的偏差统计表和特征完整性说明。</td>
+                      </tr>
+                      <tr>
+                        <td><span class="mono">A3</span> 流程的完整性与专业性</td>
+                        <td class="num mono">10</td>
+                        <td class="num mono">9</td>
+                        <td class="num">优</td>
+                        <td>p5 图 1 给出扫描→处理→建模→优化→仿真→应用的完整流程，各环节均有说明；仿真环节偏简略。</td>
+                        <td>仿真环节描述偏简略，流程之间的数据传递说明不足。</td>
+                        <td>补充各环节输入输出数据及仿真边界条件的来源说明。</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section class="doc-section">
+                <div class="doc-sec-head">
+                  <h2>二、分数汇总</h2>
+                </div>
+                <table class="summary-table">
+                  <thead>
+                    <tr>
+                      <th>一级指标</th>
+                      <th class="num">满分</th>
+                      <th class="num">得分</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>技术方案</td><td class="num mono">40</td><td class="num mono">34</td></tr>
+                    <tr><td>创新性</td><td class="num mono">30</td><td class="num mono">26</td></tr>
+                    <tr><td>应用价值</td><td class="num mono">10</td><td class="num mono">8</td></tr>
+                    <tr><td>撰写文本质量与规范</td><td class="num mono">20</td><td class="num mono">16</td></tr>
+                    <tr class="total-row"><td>总分</td><td class="num mono">100</td><td class="num mono">84</td></tr>
+                  </tbody>
+                </table>
+              </section>
+
+              <section class="doc-section">
+                <div class="doc-sec-head">
+                  <h2>三、主要优点（≤5 条）</h2>
+                </div>
+                <ul class="prose-list">
+                  <li>完整覆盖扫描、重构、优化与仿真验证全流程；</li>
+                  <li>优化前后质量对比数据清晰；</li>
+                  <li>报告结构完整，图表较规范。</li>
+                </ul>
+              </section>
+            </article>
+          </div>
+
+          <aside class="right-rail" aria-label="本页目录">
+            <div class="toc-heading">本页目录</div>
+            <ol class="toc">
+              <li><button type="button" class="active"><span>一、二级指标评分明细表</span></button></li>
+              <li><button type="button"><span>二、分数汇总</span></button></li>
+              <li><button type="button"><span>三、主要优点（≤5 条）</span></button></li>
+              <li><button type="button"><span>四、关键扣分点（≤5 条）</span></button></li>
+              <li><button type="button"><span>五、改进建议（≤5 条）</span></button></li>
+              <li><button type="button"><span>六、总体评价（简洁）</span></button></li>
+              <li><button type="button"><span>七、最终结论（含总分）</span></button></li>
+            </ol>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="proto-switch" role="group" aria-label="页头方案切换">
+    <span class="proto-tag">页头方案 · 左栏收起态</span>
+    <button type="button" class="active" data-variant="a" aria-pressed="true">A 切换在导航行</button>
+    <button type="button" data-variant="b" aria-pressed="false">B 切换在标题行</button>
+  </div>
+
+  <script>
+    (function () {
+      var buttons = document.querySelectorAll('.proto-switch button[data-variant]');
+      buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          document.body.dataset.variant = button.dataset.variant;
+          buttons.forEach(function (other) {
+            var active = other === button;
+            other.classList.toggle('active', active);
+            other.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

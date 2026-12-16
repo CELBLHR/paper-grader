@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>评阅台 · 评分细则核对态（克制版）</title>
+  <style>
+    :root {
+      --canvas: #f4f5f7;
+      --surface: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-hover: #f6f8ff;
+      --line: #e5e7eb;
+      --line-2: #eef0f3;
+      --ink: #14171c;
+      --ink-2: #3a414c;
+      --doc-ink: #22262d;
+      --muted: #667080;
+      --faint: #98a0aa;
+      --primary: #2b54d9;
+      --primary-2: #1e42b8;
+      --primary-soft: #eef3ff;
+      --primary-ring: rgba(43, 84, 217, 0.14);
+      --ok: #0b6b4a;
+      --ok-soft: #e8f6ef;
+      --warn: #9a5b13;
+      --warn-soft: #fdf6e7;
+      --danger: #c83232;
+      --danger-soft: #fef2f2;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+      --topbar-h: 56px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scrollbar-gutter: stable; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, textarea { font-family: inherit; color: inherit; }
+
+    .mono {
+      font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .hidden { display: none !important; }
+
+    /* ==================== Global 56px Topbar ==================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--topbar-h);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      gap: 16px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 24px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #2b54d9, #1e42b8);
+      color: #fff; display: grid; place-items: center;
+      box-shadow: 0 2px 6px rgba(43, 84, 217, 0.25);
+    }
+    .brand-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .top-nav { display: flex; align-items: center; gap: 4px; }
+    .top-nav-item {
+      border: none; background: transparent; padding: 7px 14px;
+      border-radius: var(--radius-sm); font-size: 13.5px; font-weight: 500;
+      color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      transition: background 140ms, color 140ms;
+    }
+    .top-nav-item:hover { background: var(--surface-subtle); color: var(--ink); }
+    .top-nav-item.active { background: var(--primary-soft); color: var(--primary-2); font-weight: 600; }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .btn-ghost {
+      border: none; background: transparent; color: var(--muted); font-size: 13px;
+      padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-ghost:hover { background: var(--canvas); color: var(--ink); }
+
+    /* ==================== Shared Controls ==================== */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 140ms; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: #d1d5db; color: var(--ink); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+    .btn-primary {
+      background: var(--primary); border-color: var(--primary); color: #fff;
+      box-shadow: 0 1px 2px rgba(43, 84, 217, 0.22);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-2); border-color: var(--primary-2); color: #fff; }
+    .btn-danger-ghost { border-color: transparent; background: transparent; color: var(--muted); }
+    .btn-danger-ghost:hover { color: var(--danger); background: var(--danger-soft); border-color: #fecaca; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 12px; font-weight: 500; padding: 2px 9px;
+      border-radius: 999px; line-height: 1.5; white-space: nowrap;
+    }
+    .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger); }
+    .pill-neutral { background: #eef0f3; color: var(--muted); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-1);
+    }
+
+    /* ==================== Page Shell ==================== */
+    .page {
+      max-width: 1248px;
+      margin: 0 auto;
+      padding: 26px 32px 72px;
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted); margin-bottom: 6px;
+    }
+    .crumb a { color: var(--muted); text-decoration: none; cursor: pointer; }
+    .crumb a:hover { color: var(--primary); text-decoration: underline; }
+    .crumb .sep { color: var(--faint); }
+    .crumb .curr { color: var(--ink-2); font-weight: 500; }
+
+    .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .page-title {
+      margin: 0; font-size: 24px; font-weight: 700;
+      letter-spacing: -0.02em; color: var(--ink);
+    }
+    .page-sub {
+      margin: 5px 0 0; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .sub-sep { color: #d1d5db; }
+    .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Quiet inline notice shown ONLY when there is a validation error */
+    .quiet-error-bar {
+      margin-bottom: 16px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid #f5c2c2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--danger);
+    }
+
+    /* ==================== Main 2-Column Layout (100% Top-Aligned!) ==================== */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 396px;
+      gap: 20px;
+      align-items: start;
+    }
+    .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .sec-card { padding: 20px 24px 22px; }
+    .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .sec-head-left { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .sec-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+    .sec-count {
+      font-size: 12px; font-weight: 500; color: var(--muted);
+      background: var(--canvas); padding: 1px 8px; border-radius: 999px;
+    }
+    .sec-desc { font-size: 12px; color: var(--faint); }
+
+    /* ==================== Card 1: Basic Info ==================== */
+    .edit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px 16px;
+    }
+    .field label {
+      display: block; font-size: 12px; font-weight: 500;
+      color: var(--ink-2); margin-bottom: 5px;
+    }
+    .field input {
+      width: 100%; height: 36px; padding: 0 11px;
+      border-radius: var(--radius-sm); border: 1px solid var(--line);
+      background: #fff; font-size: 13px; color: var(--ink); outline: none;
+      transition: border-color 140ms, box-shadow 140ms;
+    }
+    .field input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .field input.input-err { border-color: var(--danger); }
+    .field-static {
+      height: 36px; display: flex; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted);
+    }
+
+    /* ==================== Card 2: Indicators & Tiers (Calm Monochrome Palette!) ==================== */
+    .dim-group {
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .dim-group:last-child { margin-bottom: 0; }
+    .dim-head {
+      padding: 10px 16px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .dim-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .code-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; height: 22px; padding: 0 6px;
+      border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      background: var(--canvas); color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .dim-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+    .dim-score-ctrl {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .score-mismatch-text { color: var(--danger); font-weight: 600; }
+
+    .num-input {
+      width: 50px; height: 28px; text-align: center;
+      border-radius: 6px; border: 1px solid #d1d5db; background: #fff;
+      font-size: 12.5px; font-weight: 600; color: var(--ink); outline: none;
+      transition: border-color 130ms, box-shadow 130ms;
+    }
+    .num-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+    .num-input.err { border-color: var(--danger); color: var(--danger); }
+    .num-input-mini { width: 40px; height: 24px; font-size: 12px; }
+
+    .ind-item { border-bottom: 1px solid var(--line-2); }
+    .ind-item:last-child { border-bottom: none; }
+    .ind-row {
+      width: 100%; border: none; background: transparent;
+      padding: 11px 16px; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      transition: background 130ms;
+    }
+    .ind-row:hover { background: var(--surface-hover); }
+    .ind-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .ind-chevron { color: var(--faint); display: inline-flex; transition: transform 160ms; flex-shrink: 0; }
+    .ind-item.open .ind-chevron { transform: rotate(90deg); color: var(--primary); }
+    .ind-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+    .ind-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; font-size: 12.5px; color: var(--muted); }
+
+    /* Expanded Indicator Editor: Neutral 2x2 Grid (No Rainbow Colors!) */
+    .ind-editor {
+      padding: 4px 16px 16px 40px;
+      background: #fff;
+    }
+    .ind-editor-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .ind-inline-err {
+      font-size: 12px; color: var(--danger);
+    }
+    .tier-edit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .tier-card {
+      border: 1px solid var(--line-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--surface-subtle);
+      transition: border-color 140ms, background 140ms;
+    }
+    .tier-card:focus-within {
+      border-color: #c7d6fa;
+      background: #fff;
+    }
+    .tier-card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 8px;
+    }
+    /* Subtle semantic tier badges (matches enabled read-only detail view) */
+    .tier-label {
+      font-size: 11.5px; font-weight: 700;
+      padding: 1px 7px; border-radius: 5px;
+    }
+    .tier-a { background: var(--ok-soft); color: var(--ok); }
+    .tier-b { background: var(--primary-soft); color: var(--primary-2); }
+    .tier-c { background: var(--warn-soft); color: var(--warn); }
+    .tier-d { background: var(--danger-soft); color: var(--danger); }
+    .range-inputs {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; color: var(--muted);
+    }
+    .tier-ta {
+      width: 100%; border: 1px solid var(--line); border-radius: 6px;
+      padding: 7px 9px; font-size: 12px; line-height: 1.6;
+      color: var(--doc-ink); background: #fff;
+      resize: none; overflow: hidden; outline: none; display: block;
+    }
+    .tier-ta:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ring); }
+
+    /* ==================== Card 3: Auto-Checks (Strictly Matching Existing Capabilities!) ==================== */
+    .check-list { display: flex; flex-direction: column; gap: 10px; }
+    .check-row {
+      padding: 13px 16px;
+      border: 1px solid var(--line-2);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      transition: opacity 140ms;
+    }
+    .check-row.is-off { opacity: 0.62; }
+    .check-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+    .toggle {
+      width: 36px; height: 20px; border-radius: 999px; border: none;
+      background: var(--primary); position: relative; cursor: pointer;
+      flex-shrink: 0; margin-top: 2px; transition: background 150ms;
+    }
+    .toggle::after {
+      content: ""; position: absolute; top: 2px; left: 18px;
+      width: 16px; height: 16px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.18); transition: left 150ms;
+    }
+    .toggle.off { background: #cbd5e1; }
+    .toggle.off::after { left: 2px; }
+    .check-title { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+    .check-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .addable-box {
+      margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+    }
+    .addable-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+    .addable-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 2px; border-bottom: 1px solid var(--line-2);
+    }
+    .addable-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    /* ==================== Card 4: Non-Auto-Check Requirements (100% Intact!) ==================== */
+    .req-list { display: flex; flex-direction: column; }
+    .req-row {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 11px 4px; border-bottom: 1px solid var(--line-2);
+    }
+    .req-row:first-child { padding-top: 2px; }
+    .req-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .req-badge {
+      min-width: 34px; height: 22px; border-radius: 6px;
+      background: var(--canvas); border: 1px solid var(--line);
+      color: var(--ink-2); font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .req-content { min-width: 0; flex: 1; }
+    .req-title { font-size: 13.5px; font-weight: 500; color: var(--ink); line-height: 1.45; }
+    .req-reason { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+
+    /* ==================== Right Sticky Reference Panel (Clean, Realistic, Zero Fake Highlights!) ==================== */
+    .ref-card {
+      position: sticky;
+      top: calc(var(--topbar-h) + 20px);
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - var(--topbar-h) - 36px);
+      overflow: hidden;
+    }
+    .ref-head {
+      padding: 12px 18px 0;
+      border-bottom: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-shrink: 0;
+    }
+    .ref-tabs { display: flex; gap: 18px; }
+    .ref-tab {
+      border: none; background: transparent;
+      padding: 4px 2px 11px; font-size: 13px; font-weight: 500;
+      color: var(--muted); cursor: pointer; position: relative;
+    }
+    .ref-tab:hover { color: var(--ink); }
+    .ref-tab.active { color: var(--primary-2); font-weight: 600; }
+    .ref-tab.active::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 2px; background: var(--primary); border-radius: 2px 2px 0 0;
+    }
+    .ref-expand-btn {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 12px; padding: 4px 7px; border-radius: 6px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      margin-bottom: 7px;
+    }
+    .ref-expand-btn:hover { background: var(--canvas); color: var(--ink); }
+
+    .ref-body {
+      padding: 16px 18px 20px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: var(--doc-ink);
+    }
+
+    /* Clean Proof View */
+    .ref-doc-title {
+      margin: 0 0 12px;
+      font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.4;
+    }
+    .ref-meta-chips {
+      display: flex; flex-wrap: wrap; gap: 6px 8px;
+      margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line-2);
+    }
+    .ref-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; color: var(--muted);
+      background: var(--surface-subtle); border: 1px solid var(--line-2);
+      padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+    }
+    .ref-chip strong { color: var(--ink); font-weight: 600; }
+
+    .ref-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.6; }
+    .ref-table th {
+      background: var(--surface-subtle); border: 1px solid #e8eaee;
+      padding: 7px 8px; font-weight: 600; color: var(--ink-2); text-align: left; white-space: nowrap;
+    }
+    .ref-table td { border: 1px solid #e8eaee; padding: 7px 8px; vertical-align: top; }
+
+    /* Plain Realistic Embedded PDF Viewer Placeholder (No Fake Highlighter!) */
+    .pdf-frame {
+      background: #f1f3f6;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .pdf-sheet {
+      background: #fff;
+      border: 1px solid #dcdfe6;
+      border-radius: 3px;
+      padding: 18px 16px;
+      font-size: 12px;
+      line-height: 1.75;
+      color: #22262d;
+      box-shadow: 0 1px 4px rgba(16, 24, 40, 0.06);
+    }
+    .pdf-sheet h4 { margin: 0 0 10px; text-align: center; font-size: 13px; }
+    .pdf-mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 8px; }
+    .pdf-mini-table th, .pdf-mini-table td {
+      border: 1px solid #d1d5db; padding: 5px 6px; text-align: left; vertical-align: top;
+    }
+    .pdf-mini-table th { background: #f9fafb; font-weight: 600; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #14171c; color: #fff; padding: 10px 18px;
+      border-radius: 10px; font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      opacity: 0; pointer-events: none; transition: all 180ms; z-index: 80;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1100px) {
+      .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+      .ref-card { position: static; max-height: none; }
+    }
+    @media (max-width: 720px) {
+      .edit-grid, .tier-edit-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Global 56px Topbar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="9" y1="13" x2="15" y2="13"/>
+            <line x1="9" y1="17" x2="13" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">评阅台</div>
+          <div class="brand-sub">技术报告批改</div>
+        </div>
+      </div>
+
+      <nav class="top-nav">
+        <button class="top-nav-item" onclick="showToast('返回「批次」总览')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          批次
+        </button>
+        <button class="top-nav-item active">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          评分细则
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <button class="btn-ghost" onclick="showToast('演示原型：退出登录')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        退出
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- Clean Page Header (Zero redundant banner, zero duplicate right card!) -->
+    <div class="page-head">
+      <div>
+        <div class="crumb">
+          <a onclick="showToast('返回评分细则列表')">评分细则</a>
+          <span class="sep">/</span>
+          <span class="curr" id="crumb-name">2026 福建赛区细则</span>
+        </div>
+        <div class="title-row">
+          <h1 class="page-title" id="head-title">2026 福建赛区细则</h1>
+          <span class="pill pill-warn"><span class="pill-dot"></span>待确认</span>
+          <span id="head-check-pill" class="pill pill-ok"><span class="pill-dot"></span>核对无误</span>
+        </div>
+        <div class="page-sub">
+          <span>来源：上传 PDF</span>
+          <span class="sub-sep">·</span>
+          <span>总分 <span class="mono" id="sub-total">100</span></span>
+          <span class="sub-sep">·</span>
+          <span>4 个一级指标 · 10 个二级指标</span>
+          <span class="sub-sep">·</span>
+          <span>核对无误后点击「确认并启用」即可用于新建批次</span>
+        </div>
+      </div>
+
+      <div class="head-actions">
+        <button class="btn btn-danger-ghost" onclick="showToast('删除该未启用细则')">删除</button>
+        <button class="btn" onclick="showToast('已保存修改草稿')">保存草稿</button>
+        <button class="btn btn-primary" id="btn-enable">确认并启用</button>
+      </div>
+    </div>
+
+    <!-- Shown ONLY when sum/range validation fails (hidden when everything is valid!) -->
+    <div id="quiet-error-bar" class="quiet-error-bar hidden">
+      <span id="quiet-error-text"></span>
+    </div>
+
+    <!-- Main 2-Column Layout (Top-Aligned, Calm Cool-Slate System!) -->
+    <div class="workspace-grid">
+      <div class="left-stack">
+
+        <!-- CARD 1: Basic Info -->
+        <section class="card sec-card">
+          <div class="sec-head">
+            <div class="sec-head-left">
+              <h2 class="sec-title">基本信息</h2>
+              <span class="sec-desc">可修改名称、赛事、赛道、届次和总分；编号与来源由系统自动记录</span>
+            </div>
+          </div>
+          <div class="edit-grid">
+            <div class="field">
+              <label for="f-name">细则名称</label>
+              <input id="f-name" type="text" value="2026 福建赛区细则" />
+            </div>
+            <div class="field">
+              <label for="f-event">赛事</label>
+              <input id="f-event" type="text" value="逆向工程与创新设计竞赛" />
+            </div>
+            <div class="field">
+              <label for="f-track">赛道 / 赛区</label>
+              <input id="f-track" type="text" value="福建赛区" />
+            </div>
+            <div class="field">
+              <label for="f-year">届次</label>
+              <input id="f-year" type="text" class="mono" value="2026" />
+            </div>
+            <div class="field">
+              <label for="f-total">总分</label>
+              <input id="f-total" type="number" class="mono" value="100" min="1" max="500" />
+            </div>
+            <div class="field">
+              <label>其他信息</label>
+              <div class="field-static">
+                <span class="mono">fj-2026-r2</span>
+                <span style="color:#d1d5db">·</span>
+                <span>上传 PDF</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 2: Indicators & Tiers -->
+        <section class="card sec-card">
+          <div class="sec-head">
+            <div class="sec-head-left">
+              <h2 class="sec-title">指标与档位</h2>
+              <span class="sec-count mono">4 一级 / 10 二级</span>
+              <span class="sec-desc">可调整每个指标的分值、各档分数范围和评分标准原文；指标项本身不能增删</span>
+            </div>
+            <button class="btn btn-sm" id="btn-toggle-all">展开全部</button>
+          </div>
+          <div id="dimensions-container"></div>
+        </section>
+
+        <!-- CARD 3: Auto-Check Rules (Exact existing capabilities, clean styling) -->
+        <section class="card sec-card">
+          <div class="sec-head">
+            <div class="sec-head-left">
+              <h2 class="sec-title">自动核对</h2>
+              <span class="sec-count mono" id="check-count-badge">已开启 2 / 共 2 项</span>
+              <span class="sec-desc">关闭后原来的设置会保留，随时可以重新打开；关闭的项目不再参与自动核对</span>
+            </div>
+          </div>
+
+          <div id="active-checks-list" class="check-list"></div>
+
+          <div class="addable-box">
+            <div class="addable-label">可添加的自动核对项</div>
+            <div id="addable-checks-list"></div>
+          </div>
+        </section>
+
+        <!-- CARD 4: Non-Auto-Check Requirements (100% Intact!) -->
+        <section class="card sec-card">
+          <div class="sec-head">
+            <div class="sec-head-left">
+              <h2 class="sec-title">暂不能自动核对的要求</h2>
+              <span class="sec-count mono">10</span>
+              <span class="sec-desc">这些要求不参与自动核对，由 AI 判卷时结合评分标准判断</span>
+            </div>
+          </div>
+          <div class="req-list" id="non-auto-list"></div>
+        </section>
+
+      </div>
+
+      <!-- RIGHT STICKY REFERENCE PANEL (Clean, Top-Aligned, Zero Fake Highlights!) -->
+      <aside class="card ref-card">
+        <div class="ref-head">
+          <div class="ref-tabs">
+            <button class="ref-tab active" data-reftab="proof">校对稿</button>
+            <button class="ref-tab" data-reftab="pdf">原 PDF</button>
+          </div>
+          <button class="ref-expand-btn" onclick="showToast('在新窗口打开完整视图')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            放大
+          </button>
+        </div>
+
+        <div class="ref-body" id="ref-proof-view"></div>
+
+        <div class="ref-body hidden" id="ref-pdf-view">
+          <div class="pdf-frame">
+            <div class="pdf-sheet">
+              <h4>2026 逆向工程与创新设计竞赛（福建赛区）<br/>《技术报告》评分细则</h4>
+              <div style="font-weight:600;margin-top:8px;">一、技术方案（40 分）</div>
+              <table class="pdf-mini-table">
+                <thead>
+                  <tr><th style="width:94px;">二级指标</th><th style="width:38px;">满分</th><th>优档要求</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>A1 数据采集方案与质量</td><td class="mono">12</td><td>10–12 分：设备型号、精度参数与拼接策略完整，附点云图证。</td></tr>
+                  <tr><td>A2 模型重构的准确性与规范性</td><td class="mono">14</td><td>12–14 分：逆向建模步骤规范，精度口径统一并附偏差色谱图。</td></tr>
+                  <tr><td>A3 流程的完整性与专业性</td><td class="mono">10</td><td>9–10 分：采集至制造全流程闭环清晰，工艺参数详实。</td></tr>
+                  <tr><td>A4 仿真验证质量</td><td class="mono">4</td><td>4 分：网格、材料、载荷边界完整，具备定量对比数据。</td></tr>
+                </tbody>
+              </table>
+              <div style="font-weight:600;margin-top:10px;">二、创新性（30 分） · 三、应用价值（10 分） · 四、撰写质量（20 分）</div>
+              <div style="color:var(--muted);margin-top:4px;">（此处为原始上传 PDF 文件内嵌预览）</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      basic: {
+        name: '2026 福建赛区细则',
+        event: '逆向工程与创新设计竞赛',
+        track: '福建赛区',
+        year: '2026',
+        total: 100
+      },
+      dimensions: [
+        {
+          code: 'A', name: '技术方案', max: 40,
+          items: [
+            {
+              code: 'A1', name: '数据采集方案与质量', max: 12,
+              tiers: [
+                { label: '优', min: 10, max: 12, desc: '扫描设备型号、精度参数与拼接策略完整，高反光/深孔难点有针对性处理，附现场采集与点云网格图证。' },
+                { label: '良', min: 8, max: 9, desc: '采集方案较清晰，具备主要参数与点云图证，但难点应对或拼接精度量化略有欠缺。' },
+                { label: '中', min: 6, max: 7, desc: '仅笼统说明扫描过程，缺少关键设备精度指标或点云质量验证图。' },
+                { label: '差', min: 0, max: 5, desc: '采集环节严重缺失或无真实扫描数据支撑。' }
+              ]
+            },
+            {
+              code: 'A2', name: '模型重构的准确性与规范性', max: 14,
+              tiers: [
+                { label: '优', min: 12, max: 14, desc: '逆向建模步骤规范，精度口径统一且给出定量误差色谱（如整体误差 ≤ 0.05mm）。' },
+                { label: '良', min: 9, max: 11, desc: '曲面重构完整，有偏差色谱图，但部分精度数值口径略有偏差。' },
+                { label: '中', min: 7, max: 8, desc: '建模流程简略，缺少定量偏差分析或色标不清晰。' },
+                { label: '差', min: 0, max: 6, desc: '模型重构质量差，无任何精度检验依据。' }
+              ]
+            },
+            {
+              code: 'A3', name: '流程的完整性与专业性', max: 10,
+              tiers: [
+                { label: '优', min: 9, max: 10, desc: '采集→处理→重构→创新→仿真→制造全流程闭环清晰，工艺参数专业详实。' },
+                { label: '良', min: 7, max: 8, desc: '主流程完整，个别制造或后处理细节略薄弱。' },
+                { label: '中', min: 5, max: 6, desc: '流程存在断层，缺少制造或装配验证环节。' },
+                { label: '差', min: 0, max: 4, desc: '流程混乱，缺乏基本工程闭环。' }
+              ]
+            },
+            {
+              code: 'A4', name: '仿真验证质量', max: 4,
+              tiers: [
+                { label: '优', min: 4, max: 4, desc: '网格划分、材料属性、边界载荷完整，具备定量应力/位移对比数据。' },
+                { label: '良', min: 3, max: 3, desc: '有载荷设置与云图展示，但网格或材料参数交代不够完整。' },
+                { label: '中', min: 2, max: 2, desc: '仅附简单云图，无边界条件与数值解读。' },
+                { label: '差', min: 0, max: 1, desc: '无仿真验证或设置明显错误。' }
+              ]
+            }
+          ]
+        },
+        {
+          code: 'B', name: '创新性', max: 30,
+          items: [
+            {
+              code: 'B1', name: '设计优化与再创新程度', max: 20,
+              tiers: [
+                { label: '优', min: 16, max: 20, desc: '结构/功能创新突出，给出减重/效率/成本等定量提升指标及参数化调整过程。' },
+                { label: '良', min: 12, max: 15, desc: '具备明确优化思路与一定创新点，定量收益支撑略显不足。' },
+                { label: '中', min: 8, max: 11, desc: '局部微调为主，创新幅度有限。' },
+                { label: '差', min: 0, max: 7, desc: '基本为原样仿制，缺乏再创新。' }
+              ]
+            },
+            {
+              code: 'B2', name: '创新验证与数据支撑', max: 10,
+              tiers: [
+                { label: '优', min: 8, max: 10, desc: '每项核心创新均有仿真、实验或前后对比表作为定量佐证。' },
+                { label: '良', min: 6, max: 7, desc: '部分创新点有验证数据，其余停留在机制描述。' },
+                { label: '中', min: 4, max: 5, desc: '仅有定性论述或引用文献，缺少本项目验证。' },
+                { label: '差', min: 0, max: 3, desc: '无任何创新验证证据。' }
+              ]
+            }
+          ]
+        },
+        {
+          code: 'C', name: '应用价值', max: 10,
+          items: [
+            {
+              code: 'C1', name: '需求契合度与应用场景', max: 5,
+              tiers: [
+                { label: '优', min: 5, max: 5, desc: '行业痛点真实具体，解决方案与实际应用场景高度契合。' },
+                { label: '良', min: 4, max: 4, desc: '场景明确，但对具体约束条件分析略泛。' },
+                { label: '中', min: 3, max: 3, desc: '应用场景偏宽泛，缺少量化痛点。' },
+                { label: '差', min: 0, max: 2, desc: '脱离实际需求。' }
+              ]
+            },
+            {
+              code: 'C2', name: '推广价值与效益分析', max: 5,
+              tiers: [
+                { label: '优', min: 5, max: 5, desc: '具备清晰推广路径与合理的成本/经济效益测算过程。' },
+                { label: '良', min: 4, max: 4, desc: '有推广思路与效益估算，测算假设交代偏简。' },
+                { label: '中', min: 3, max: 3, desc: '仅有定性前景展望，无量化效益。' },
+                { label: '差', min: 0, max: 2, desc: '缺少推广与效益分析。' }
+              ]
+            }
+          ]
+        },
+        {
+          code: 'D', name: '撰写文本质量与规范', max: 20,
+          items: [
+            {
+              code: 'D1', name: '格式规范', max: 10,
+              tiers: [
+                { label: '优', min: 9, max: 10, desc: '字体字号符合规范，图表编号标题齐全，参考文献按 GB/T 7714 或 APA 统一著录。' },
+                { label: '良', min: 7, max: 8, desc: '整体规范，存在少量文献著录或图号细节瑕疵。' },
+                { label: '中', min: 5, max: 6, desc: '图表缺编号或排版不统一。' },
+                { label: '差', min: 0, max: 4, desc: '格式混乱，严重不符合撰写规范。' }
+              ]
+            },
+            {
+              code: 'D2', name: '内容完整性与质量', max: 10,
+              tiers: [
+                { label: '优', min: 9, max: 10, desc: '正文 ≥ 4000 字，七章齐全，逻辑严密，无明显错别字与符号残留。' },
+                { label: '良', min: 7, max: 8, desc: '章节完整，偶有表述笔误或目录小出入。' },
+                { label: '中', min: 5, max: 6, desc: '字数偏少或个别章节内容单薄。' },
+                { label: '差', min: 0, max: 4, desc: '缺章少节，内容严重不完整。' }
+              ]
+            }
+          ]
+        }
+      ],
+      checks: [
+        {
+          id: 'wordcount',
+          added: true,
+          enabled: true,
+          name: '正文字数',
+          title: '报告正文不少于 4000 字（优/良档要求正文 ≥ 4000 字，中/差档为正文不足 4000 字）',
+          sub: '正文 不少于 4000 字 · 对应指标 D2',
+          addDesc: '统计正文的字数，判断是否达到评分细则要求的字数。'
+        },
+        {
+          id: 'font',
+          added: true,
+          enabled: true,
+          name: '正文字体字号',
+          title: '题目黑体 2 号 (22pt)、一级标题黑体 3 号 (16pt)、正文仿宋四号 (14pt)',
+          sub: '期望 题目：黑体 优；一级标题：黑体 优；正文：仿宋 优 · 对应指标 D1',
+          addDesc: '读取正文的字体和字号是否符合要求；扫描件读不出文字时不会因此扣分。'
+        }
+      ]
+    };
+
+    const NON_AUTO_REQS = [
+      { code: 'D1', title: '1 倍行间距', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
+      { code: 'D1', title: '题目中英文（标题中英双语）', reason: '暂无程序硬核验工具，由 AI 读文把握' },
+      { code: 'D1', title: '所有图表均有编号、标题，图表面清晰', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
+      { code: 'D1', title: '参考文献格式统一（GB/T 7714 或 APA）', reason: '暂无程序硬核验工具，由 AI 读文把握' },
+      { code: 'D1', title: '至少包含 1 篇英文文献', reason: '暂无程序硬核验工具，由 AI 读文把握' },
+      { code: 'D1', title: '全文排版统一美观', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
+      { code: 'D2', title: '包含全部必要章节（背景、技术方案、创新点、应用场景、前景与价值、参考文献、附件）', reason: '暂无程序硬核验工具，由 AI 读文把握' },
+      { code: 'A1', title: '附有扫描过程照片与点云截图', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
+      { code: 'A2', title: '重构精度有定量数据（如整体误差 ≤ 0.05mm），附误差分析色谱图', reason: '暂无程序硬核验工具，由 AI 语义/视觉把握' },
+      { code: 'B1', title: '性能提升定量指标（如减重 ≥ 15%、效率提升 ≥ 5%、成本降低 ≥ 20% 等）及参数化调整过程', reason: '暂无程序硬核验工具，由 AI 读文把握' }
+    ];
+
+    let expandedCodes = new Set(['A1']);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function autoGrowAll() {
+      document.querySelectorAll('textarea.tier-ta').forEach(el => {
+        el.style.height = 'auto';
+        el.style.height = (el.scrollHeight + 2) + 'px';
+      });
+    }
+
+    function validate() {
+      const msgs = [];
+      const dimSum = state.dimensions.reduce((s, d) => s + (Number(d.max) || 0), 0);
+      if (dimSum !== Number(state.basic.total)) {
+        msgs.push(`一级满分合计 ${dimSum} 与总分 ${state.basic.total} 不一致`);
+      }
+      const badInds = new Map();
+      state.dimensions.forEach(d => {
+        const subSum = d.items.reduce((s, i) => s + (Number(i.max) || 0), 0);
+        if (subSum !== Number(d.max)) {
+          msgs.push(`${d.code} ${d.name}分项合计 ${subSum} 与满分 ${d.max} 不一致`);
+        }
+        d.items.forEach(ind => {
+          const [tA, tB, tC, tD] = ind.tiers;
+          const errs = [];
+          if (Number(tA.max) !== Number(ind.max)) errs.push(`优档上限应为 ${ind.max}`);
+          if (Number(tD.min) !== 0) errs.push(`差档下限应为 0`);
+          [[tA, tB], [tB, tC], [tC, tD]].forEach(([hi, lo]) => {
+            if (Number(hi.min) > Number(hi.max) || Number(lo.min) > Number(lo.max) || Number(hi.min) !== Number(lo.max) + 1) {
+              errs.push(`${hi.label}/${lo.label}档分数区间不连续`);
+            }
+          });
+          if (errs.length) {
+            badInds.set(ind.code, errs[0]);
+            msgs.push(`${ind.code} ${errs[0]}`);
+          }
+        });
+      });
+      return { ok: msgs.length === 0, msgs, dimSum, badInds };
+    }
+
+    function renderAll() {
+      const v = validate();
+
+      document.getElementById('crumb-name').textContent = state.basic.name || '未命名细则';
+      document.getElementById('head-title').textContent = state.basic.name || '未命名细则';
+      document.getElementById('sub-total').textContent = state.basic.total;
+
+      const pill = document.getElementById('head-check-pill');
+      const errBar = document.getElementById('quiet-error-bar');
+      const enableBtn = document.getElementById('btn-enable');
+
+      if (v.ok) {
+        pill.className = 'pill pill-ok';
+        pill.innerHTML = `<span class="pill-dot"></span>核对无误`;
+        errBar.classList.add('hidden');
+        enableBtn.disabled = false;
+      } else {
+        pill.className = 'pill pill-danger';
+        pill.innerHTML = `<span class="pill-dot"></span>核对有误`;
+        document.getElementById('quiet-error-text').textContent = `核对未通过：${v.msgs.join('；')}。修正后即可启用。`;
+        errBar.classList.remove('hidden');
+        enableBtn.disabled = true;
+      }
+
+      document.getElementById('f-total').classList.toggle('input-err', v.dimSum !== Number(state.basic.total));
+
+      renderDimensions(v);
+      renderAutoChecks();
+      renderNonAutoReqs();
+      renderProof();
+    }
+
+    function renderDimensions(v = validate()) {
+      const allCodes = state.dimensions.flatMap(d => d.items.map(i => i.code));
+      document.getElementById('btn-toggle-all').textContent = allCodes.every(c => expandedCodes.has(c)) ? '收起全部' : '展开全部';
+
+      const container = document.getElementById('dimensions-container');
+      container.innerHTML = state.dimensions.map((dim, dIdx) => {
+        const subSum = dim.items.reduce((s, i) => s + (Number(i.max) || 0), 0);
+        const mismatch = subSum !== Number(dim.max);
+        return `
+          <div class="dim-group">
+            <div class="dim-head">
+              <div class="dim-title-wrap">
+                <span class="code-badge mono">${dim.code}</span>
+                <span class="dim-name">${dim.name}</span>
+              </div>
+              <div class="dim-score-ctrl mono">
+                <span class="${mismatch ? 'score-mismatch-text' : ''}">分项合计 ${subSum}</span>
+                <span>/ 满分</span>
+                <input class="num-input mono ${mismatch ? 'err' : ''}" type="number" min="1" max="100"
+                  value="${dim.max}" data-dim-max="${dIdx}" />
+              </div>
+            </div>
+
+            ${dim.items.map((ind, iIdx) => {
+              const isOpen = expandedCodes.has(ind.code);
+              const errMsg = v.badInds.get(ind.code);
+              return `
+                <div class="ind-item ${isOpen ? 'open' : ''}">
+                  <button type="button" class="ind-row" data-toggle-ind="${ind.code}">
+                    <div class="ind-left">
+                      <span class="ind-chevron">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                      </span>
+                      <span class="code-badge mono">${ind.code}</span>
+                      <span class="ind-name">${ind.name}</span>
+                      ${errMsg ? `<span class="ind-inline-err">（${errMsg}）</span>` : ''}
+                    </div>
+                    <div class="ind-right mono">
+                      <span>满分 ${ind.max}</span>
+                    </div>
+                  </button>
+
+                  ${isOpen ? `
+                    <div class="ind-editor">
+                      <div class="ind-editor-top">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                          <span style="color:var(--ink-2);font-weight:500;">本项满分</span>
+                          <input class="num-input mono ${errMsg ? 'err' : ''}" type="number" min="1" max="50"
+                            value="${ind.max}" data-ind-max="${dIdx}-${iIdx}" />
+                          <span>分</span>
+                        </div>
+                        ${errMsg ? `<span class="ind-inline-err">${errMsg}</span>` : `<span>各档分数范围与评分标准原文</span>`}
+                      </div>
+
+                      <div class="tier-edit-grid">
+                        ${ind.tiers.map((t, tIdx) => {
+                          const tierCls = ['tier-a', 'tier-b', 'tier-c', 'tier-d'][tIdx] || '';
+                          return `
+                          <div class="tier-card">
+                            <div class="tier-card-head">
+                              <span class="tier-label ${tierCls}">${t.label}</span>
+                              <div class="range-inputs mono">
+                                <input class="num-input num-input-mini mono" type="number" min="0" max="50"
+                                  value="${t.min}" data-tier-min="${dIdx}-${iIdx}-${tIdx}" />
+                                <span>–</span>
+                                <input class="num-input num-input-mini mono" type="number" min="0" max="50"
+                                  value="${t.max}" data-tier-max="${dIdx}-${iIdx}-${tIdx}" />
+                                <span>分</span>
+                              </div>
+                            </div>
+                            <textarea class="tier-ta" rows="2" data-tier-desc="${dIdx}-${iIdx}-${tIdx}">${t.desc}</textarea>
+                          </div>
+                        `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }).join('');
+
+      autoGrowAll();
+
+      container.querySelectorAll('[data-toggle-ind]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = btn.dataset.toggleInd;
+          if (expandedCodes.has(c)) expandedCodes.delete(c);
+          else expandedCodes.add(c);
+          renderDimensions();
+        });
+      });
+
+      container.querySelectorAll('[data-dim-max]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          state.dimensions[Number(inp.dataset.dimMax)].max = Math.max(1, parseInt(inp.value, 10) || 1);
+          renderAll();
+        });
+      });
+
+      container.querySelectorAll('[data-ind-max]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const [d, i] = inp.dataset.indMax.split('-').map(Number);
+          const ind = state.dimensions[d].items[i];
+          const oldMax = ind.max;
+          const newMax = Math.max(1, parseInt(inp.value, 10) || 1);
+          ind.max = newMax;
+          if (ind.tiers[0].max === oldMax) ind.tiers[0].max = newMax;
+          renderAll();
+        });
+      });
+
+      container.querySelectorAll('[data-tier-min]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const [d, i, t] = inp.dataset.tierMin.split('-').map(Number);
+          state.dimensions[d].items[i].tiers[t].min = Math.max(0, parseInt(inp.value, 10) || 0);
+          renderAll();
+        });
+      });
+      container.querySelectorAll('[data-tier-max]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const [d, i, t] = inp.dataset.tierMax.split('-').map(Number);
+          state.dimensions[d].items[i].tiers[t].max = Math.max(0, parseInt(inp.value, 10) || 0);
+          renderAll();
+        });
+      });
+      container.querySelectorAll('[data-tier-desc]').forEach(ta => {
+        ta.addEventListener('input', () => {
+          const [d, i, t] = ta.dataset.tierDesc.split('-').map(Number);
+          state.dimensions[d].items[i].tiers[t].desc = ta.value;
+          ta.style.height = 'auto';
+          ta.style.height = (ta.scrollHeight + 2) + 'px';
+        });
+      });
+    }
+
+    function renderAutoChecks() {
+      const added = state.checks.filter(c => c.added);
+      const enabled = added.filter(c => c.enabled);
+      document.getElementById('check-count-badge').textContent = `已开启 ${enabled.length} / 共 ${added.length} 项`;
+
+      const activeList = document.getElementById('active-checks-list');
+      activeList.innerHTML = added.map(c => `
+        <div class="check-row ${c.enabled ? '' : 'is-off'}">
+          <div class="check-main">
+            <button type="button" class="toggle ${c.enabled ? '' : 'off'}" data-toggle-check="${c.id}" title="开启或关闭"></button>
+            <div>
+              <div class="check-title">${c.title}</div>
+              <div class="check-sub">${c.sub}</div>
+            </div>
+          </div>
+          <span class="pill ${c.enabled ? 'pill-ok' : 'pill-neutral'}"><span class="pill-dot"></span>${c.enabled ? '已开启' : '已关闭'}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('addable-checks-list').innerHTML = state.checks.map(c => `
+        <div class="addable-row">
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--ink);">${c.name}</div>
+            <div style="font-size:12px;color:var(--muted);">${c.addDesc}</div>
+          </div>
+          ${c.added
+            ? `<span class="pill pill-neutral">已添加</span>`
+            : `<button type="button" class="btn btn-sm" data-add-check="${c.id}">+ 添加</button>`}
+        </div>
+      `).join('');
+
+      activeList.querySelectorAll('[data-toggle-check]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.checks.find(x => x.id === btn.dataset.toggleCheck);
+          item.enabled = !item.enabled;
+          renderAutoChecks();
+        });
+      });
+    }
+
+    function renderNonAutoReqs() {
+      document.getElementById('non-auto-list').innerHTML = NON_AUTO_REQS.map(r => `
+        <div class="req-row">
+          <span class="req-badge mono">${r.code}</span>
+          <div class="req-content">
+            <div class="req-title">${r.title}</div>
+            <div class="req-reason">${r.reason}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderProof() {
+      document.getElementById('ref-proof-view').innerHTML = `
+        <h3 class="ref-doc-title">${state.basic.track}《技术报告》评分细则（机器版渲染）</h3>
+        <div class="ref-meta-chips">
+          <span class="ref-chip">细则 ID <strong class="mono">fj-2026-r2</strong></span>
+          <span class="ref-chip">届次 <strong class="mono">${state.basic.year}</strong></span>
+          <span class="ref-chip">总分 <strong class="mono">${state.basic.total}</strong></span>
+          <span class="ref-chip">框架 <strong class="mono">default-v2</strong></span>
+        </div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">评分总览</div>
+        <table class="ref-table">
+          <thead>
+            <tr><th>一级指标</th><th style="text-align:center;">分值</th><th>二级指标</th></tr>
+          </thead>
+          <tbody>
+            ${state.dimensions.map(d => `
+              <tr>
+                <td style="width:92px;font-weight:500;">${d.code} ${d.name}</td>
+                <td class="mono" style="text-align:center;font-weight:600;width:46px;">${d.max}</td>
+                <td>${d.items.map(i => `${i.code} ${i.name} (${i.max})`).join('；')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    ['f-name', 'f-event', 'f-track', 'f-year', 'f-total'].forEach(id => {
+      document.getElementById(id).addEventListener('input', (e) => {
+        const key = id.replace('f-', '');
+        state.basic[key] = key === 'total' ? (parseInt(e.target.value, 10) || 0) : e.target.value;
+        renderAll();
+      });
+    });
+
+    document.getElementById('btn-toggle-all').addEventListener('click', () => {
+      const allCodes = state.dimensions.flatMap(d => d.items.map(i => i.code));
+      if (allCodes.every(c => expandedCodes.has(c))) expandedCodes.clear();
+      else allCodes.forEach(c => expandedCodes.add(c));
+      renderDimensions();
+    });
+
+    document.querySelectorAll('[data-reftab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const key = tab.dataset.reftab;
+        document.querySelectorAll('[data-reftab]').forEach(t => t.classList.toggle('active', t === tab));
+        document.getElementById('ref-proof-view').classList.toggle('hidden', key !== 'proof');
+        document.getElementById('ref-pdf-view').classList.toggle('hidden', key !== 'pdf');
+      });
+    });
+
+    document.getElementById('btn-enable').addEventListener('click', () => {
+      showToast('已确认并启用评分细则');
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
